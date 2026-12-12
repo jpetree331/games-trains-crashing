@@ -1,0 +1,24 @@
+{
+  "paths": {
+    "models_out": "public/assets/models",
+    "textures_out": "public/assets/textures",
+    "published_catalog": "public/assets/catalog.json",
+    "renders_out": "art/renders"
+  },
+  "lane_tri_ceilings": {
+    "locomotives": 16000,
+    "rolling_stock": 9000,
+    "bridges": 8000,
+    "buildings": 6000,
+    "props": 3000
+  },
+  "settings": {
+    "ground_tolerance_m": 0.03,
+    "normal_length_tolerance": 0.01,
+    "tangent_length_tolerance": 0.01,
+    "tangent_ortho_tolerance": 0.001,
+    "scale_figure_height_m": 1.8,
+    "blender_exe_default": "E:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+    "build_stamp_key": "art_build"
+  }
+}

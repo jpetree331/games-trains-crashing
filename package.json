@@ -1,0 +1,24 @@
+{
+  "name": "games-trains-crashing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "3D Miniature-City Train-Crash & Domino-Chain-Reaction Physics Game (Heavy Iron vs Cartoon Chaos)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/three": "0.187.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

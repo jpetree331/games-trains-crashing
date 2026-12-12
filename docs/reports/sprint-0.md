@@ -1,0 +1,51 @@
+# Sprint 0 — Scaffold, Miniature-City PBR Render Rig & Art Gate Tooling
+
+## What shipped
+- **Exact-Pinned Project Scaffold & CI (`package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `.github/workflows/deploy.yml`, `public/assets/catalog.json`):**
+  - Pinned every dependency and devDependency to exact versions with zero `^` or `~`: `three@0.187.0`, `@types/three@0.187.0`, `@dimforge/rapier3d-compat@0.21.0`, `vite@8.4.2`, `typescript@5.9.3`, `vitest@5.1.2`, `@types/node@22.20.8`.
+  - Configured strict TypeScript (`strict: true`, `ES2023`), Vite (`base: './'`, dev port `5173` `strictPort: true`, preview port `4173` `strictPort: true`), zero external CDN/font fetches in `index.html`, initial `public/assets/catalog.json` (`{ "version": 1, "assets": [] }`), and `.github/workflows/deploy.yml` building and deploying `dist/` to GitHub Pages on push to `main`.
+- **Core Schemas & Budgets (`src/core/types.ts`):**
+  - Defined standing TypeScript interfaces and locked constants from `BUILD_BRIEF.md` Section 7 & Section 8 (`AssetCatalogEntry`, `CollisionHullSpec`, `PhysicsModeConfig`, `TrackNode`, `TrackSegment`, `TrackSwitch`, `HotspotSlot`, `DIORAMA_BOUNDS`, `LANE_TRI_CEILINGS`, `SIMULATION_BUDGETS`).
+- **Calibrated Miniature-City PBR Render Rig, Tabletop Plinth & Clamped Camera (`src/renderer/`):**
+  - `src/renderer/RenderRig.ts` & `src/renderer/DioramaShader.ts`: Configured `WebGLRenderer` (`ACESFilmicToneMapping`, `PCFSoftShadowMap`, sRGB output), procedural graded neutral-grey equirectangular reflection sky (`0.50` zenith / `0.42` horizon / `0.25` nadir linear luminance + subtle warm directional sun specular lobe) processed through `PMREMGenerator` into `scene.environment`, warm `45.5°` elevation directional sun with `4096×4096` shadow map fitted tightly to the `220 m × 160 m` diorama, cool sky hemisphere fill (`#4f6995`), and `EffectComposer` running on a 4× MSAA `HalfFloatType` HDR target (`RenderPass` -> `GTAOPass` -> selective HDR `UnrealBloomPass` at `threshold = 1.0` -> `OutputPass` -> custom `DioramaShaderPass` with toggleable 12-tap Vogel golden-angle tilt-shift blur, 4-tap `0.25` unsharp mask, aspect-correct vignette, and `±0.5/255` interleaved gradient noise anti-banding dither).
+  - `src/renderer/DioramaPlinth.ts`: Built the `220 m × 160 m` physical museum tabletop plinth (bevelled dark-walnut outer frame, satin slate inner bezel, `metalness = 1.0` polished brass corner brackets, and layered earth/bedrock cross-section fascia) plus a Sprint 0 calibration showcase (true-metal `metalness = 1.0` chrome/steel/brass/iron spheres, dielectric paint/concrete spheres, `2.8×` HDR headlamp bloom sphere, and a `34 m` `1.435 m` standard-gauge gleaming steel I-rail + instanced timber sleeper & tie-plate track swatch).
+  - `src/renderer/DioramaCamera.ts`: Clamped damped orbit/pan/zoom camera supporting mouse and multi-touch gestures while enforcing Invariant #5 (target clamped to `[-110..110] × [0..42] × [-80..80]`, distance `[14..275] m`, elevation `[8.5°..82°]`, and camera world height `y >= 2.0 m` so it can never clip underground).
+  - `src/main.ts`: Interactive Sprint 0 bootstrap wiring `RenderRig`, `DioramaPlinth`, `DioramaCamera`, and `PhysicsWorld` with live `Heavy Iron` <-> `Cartoon Chaos` mode toggle, `Tilt-Shift` lens toggle, and 6 dropping Rapier calibration blocks on the tabletop.
+- **Fixed-Step Rapier3D Physics World (`src/physics/PhysicsWorld.ts`):**
+  - Idempotent async `initRapier()` WASM bootstrap, fixed `1/60 s` accumulator loop (`step()`) + deterministic `stepFixed()`, `PHYSICS_MODE_PRESETS` (`heavy_iron` and `cartoon_chaos`), live mid-simulation `setPhysicsMode()` updating gravity, solver iterations, restitution, `CoefficientCombineRule` (`Max` in `cartoon_chaos` vs `Average` in `heavy_iron`), and friction without NaNs, `MAX_ACTIVE_DYNAMIC_BODIES = 600` ceiling enforcement, out-of-bounds (`y < -40 m`) deactivation, and deterministic WASM world `reset()`.
+- **Headless Blender 5.2 Art Pipeline & Mechanical Gates (`art/pipeline.json`, `tools/art/`):**
+  - `tools/art/pbr_textures.py`: Periodic seamless Fourier/fBm & cellular height/albedo synthesizers, OpenGL `+Y` periodic Sobel tangent-space normal derivation, packed ORM (`R=AO, G=Roughness, B=Metalness`) builder, and verified 8-bit lossless `.webp` writer (`exact=True`) with RIFF `VP8L` lossless chunk inspection.
+  - `tools/art/blender_kit.py`: Headless Blender 5.2 hard-surface kit (`bevel_box`, `bevel_cylinder`, `extrude_prism`, `lathe_profile`, `swept_tube`, `join_meshes`, 2-segment bevels + `WEIGHTED_NORMAL` with `keep_sharp=True`, `prepare_mesh_for_export` running `Triangulate` + `dissolve_degenerate(1e-7)` + collinear UV determinant repair + MikkTSpace `calc_tangents`, BVH hemisphere + ground-plane vertex AO baker, no-inverse `parent_part` & `add_socket`, `GLTF_SEPARATE` exporter preserving lossless `.webp` URIs and `occlusionTexture`, and 2×2 4-view Workbench QA sheet renderer).
+  - `tools/art/gltf_gates.py`: Mechanical validator checking catalog schema, lane triangle ceilings, `|min_y| <= 0.03 m` grounding, finite non-degenerate 3D & UV triangles, unit `NORMAL`, MikkTSpace `TANGENT` (`| ||T.xyz|| - 1 | <= 0.01`, `|T.w| == 1`, `|N·T| < 1e-3`), RIFF `VP8L` lossless `.webp` maps (`_albedo`, `_normal`, `_orm`), required `parts` & `sockets`, and SHA-256 seals—including `--self-test` running a live headless Blender 5.2 build/export + Workbench sheet + 8 negative mutation checks.
+- **Automated Test Suites (`tests/config-invariants.test.ts`, `tests/physics-world.test.ts`):**
+  - 13 Vitest tests covering pinned dependency versions, Vite port/base config, reflection sky `0.50 / 0.42 / 0.25` calibration, `DioramaCamera` wild-input clamping, `DioramaPlinth` gauge/metalness swatches, Rapier fixed-step determinism, live `heavy_iron` <-> `cartoon_chaos` bounce & mid-crash switching, `y < -40 m` deactivation, `600`-body guardrail, and 25-cycle leak-free `reset()`.
+
+## Deviations from the brief
+None.
+
+## Implementation decisions
+- **Post-Processing Pass Ordering (`OutputPass` before `DioramaShaderPass`):** Placed `RenderPass` -> `GTAOPass` -> `UnrealBloomPass` (`threshold = 1.0`) -> `OutputPass` (`ACESFilmicToneMapping` + sRGB conversion) -> `DioramaShaderPass` on a 4× MSAA `HalfFloatType` composer target so HDR emissives bloom cleanly in linear HDR space while tilt-shift lens blur, 4-tap unsharp mask (`0.25`), vignette, and `±0.5/255` 8-bit anti-banding dither operate without HDR firefly ringing.
+- **Cartoon Chaos Restitution Combine Rule (`CoefficientCombineRule.Max`):** Configured dynamic `car` / `debris` / `structure` colliders to use `CoefficientCombineRule.Max` when `cartoon_chaos` is active (and `Average` in `heavy_iron`) so high-restitution (`0.84`–`0.88`) cars and debris genuinely rebound off static `0.10`-restitution tabletop/terrain surfaces instead of averaging down to `0.47`.
+- **Deterministic WASM World Reset:** Implemented `PhysicsWorld.reset()` by freeing the Rapier WASM `World` (`world.free()`) and constructing a fresh `World` with identical integration parameters and static tabletop collider, guaranteeing bit-identical post-reset solver state and zero leaked handles across 25+ consecutive cycles.
+- **Lossless WebP URI Normalization on glTF Export:** Configured `blender_kit.export_gltf()` with `export_keep_originals=True` plus post-export JSON normalization to preserve direct relative POSIX URIs to verified `VP8L` lossless `.webp` textures, auto-wire `occlusionTexture` when `metallicRoughnessTexture` uses `*_orm.webp`, and sort JSON keys deterministically for stable SHA-256 seals.
+
+## What you need to do once
+- In GitHub repository settings (`Settings -> Pages`), set **Build and deployment -> Source** to **GitHub Actions** once `main` receives its first verified merge so `.github/workflows/deploy.yml` publishes automatically to `https://jpetree331.github.io/games-trains-crashing/`.
+
+## What's deferred
+- **Sprint 1:** Procedural headless Blender 5.2 realistic train fleet (`loco_diesel_heavy`, `loco_bullet_hsr`, `loco_steam_express` + 6 rolling stock cars), modular destructible bridges/skyscrapers/props, shared PBR `.webp` library, populated `public/assets/catalog.json`, and `AssetLoader.ts`.
+- **Sprints 2–5:** 3D spline track/switch system, articulated bogie-to-6-DOF derailment physics, structural collapse & 3 stages, crash VFX + procedural WebAudio synth + cameras, and kid-friendly zero-reading HUD.
+
+## Verification
+- **`npm test`** (`vitest run`):
+  - Result: **PASS** — `2 passed (2)` test files, `13 passed (13)` tests in `652ms` (`tests/config-invariants.test.ts`: 6 passed; `tests/physics-world.test.ts`: 7 passed).
+- **`npm run build`** (`tsc --noEmit && vite build`):
+  - Result: **PASS** — zero TypeScript errors; Vite 8.4.2 built `dist/index.html` (`1.28 kB`) and `dist/assets/index-CK7QR0r9.js` (`4,977.57 kB` / `1,831.66 kB` gzip) in `272ms`.
+- **`python tools/art/gltf_gates.py --self-test`**:
+  - Result: **PASS** — invoked headless Blender `5.2.2 LTS`, exported multi-part bevelled PBR smoke asset `smoke_rail_bogie` (`tris=1180/2800`, `min_y=0.0000 m`), rendered 2×2 Workbench QA sheet, passed full positive glTF/normal/MikkTSpace tangent/lossless WebP/socket/SHA-256 validation, and passed all 8 negative mutation checks (`sha256`, `socket`, `triBudget`, `ground`, `zero tangent`, `non-ortho N.T`, `non-unit normal`, `lossy WebP`).
+- **`python tools/art/gltf_gates.py`**:
+  - Result: **PASS** — `PASS: catalog 'public\assets\catalog.json' is valid (0 assets registered yet).`
+- **Production Bundle HTTP Smoke Check (`npx vite preview` on port `4173`):**
+  - Result: **PASS** — `GET http://127.0.0.1:4173/` returned `HTTP 200` (`1283` bytes) with relative `./assets/index-CK7QR0r9.js` script URL (`HTTP 200`, `4,977,578` bytes); preview process stopped cleanly afterwards.
+- **What was NOT checked and why:**
+  - Interactive GPU WebGL screenshot inspection in an external headless browser was not run in this isolated Builder turn; `RenderRig` shader/texture math, `DioramaPlinth` scene graph, and `DioramaCamera` bounds were verified via unit tests and production bundle compilation, and visual browser rendering is ready for Verifier / live preview inspection.
