@@ -190,16 +190,18 @@ async function bootstrap(): Promise<void> {
   const spawnTargetProps = async (): Promise<void> => {
     if (!assetsReady) return;
 
-    // Target cluster in jump-ramp landing zone & siding
+    // Target cluster in jump-ramp landing zone (clear of East curve) & siding
+    const rampTipPos = trackGraph.getNode('n_ramp_tip')?.position ?? [71.8, 6.8, -41.1];
+    const deadEndPos = trackGraph.getNode('n_dead_end')?.position ?? [-48, 0.76, 56];
     const placements: Array<{ id: string; x: number; y: number; z: number; rotY?: number }> = [
-      { id: 'prop_bowling_pin_giant', x: 30, y: 0, z: 16 },
-      { id: 'prop_bowling_pin_giant', x: 33, y: 0, z: 14.5 },
-      { id: 'prop_bowling_pin_giant', x: 33, y: 0, z: 17.5 },
-      { id: 'prop_fuel_barrel_cluster', x: 28, y: 0, z: 13 },
-      { id: 'prop_fuel_barrel_cluster', x: 36, y: 0, z: 16 },
-      { id: 'prop_shipping_container', x: 40, y: 0, z: 18, rotY: 0.4 },
-      { id: 'prop_watermelon_giant', x: 35, y: 0, z: 20 },
-      { id: 'prop_concrete_barrier', x: -16, y: 0, z: 48, rotY: 0.8 },
+      { id: 'prop_bowling_pin_giant', x: rampTipPos[0] + 22, y: 0, z: rampTipPos[2] + 3 },
+      { id: 'prop_bowling_pin_giant', x: rampTipPos[0] + 25, y: 0, z: rampTipPos[2] + 1.5 },
+      { id: 'prop_bowling_pin_giant', x: rampTipPos[0] + 25, y: 0, z: rampTipPos[2] + 4.5 },
+      { id: 'prop_fuel_barrel_cluster', x: rampTipPos[0] + 21, y: 0, z: rampTipPos[2] + 1 },
+      { id: 'prop_fuel_barrel_cluster', x: rampTipPos[0] + 28, y: 0, z: rampTipPos[2] + 3 },
+      { id: 'prop_shipping_container', x: rampTipPos[0] + 29, y: 0, z: rampTipPos[2] + 6, rotY: 0.4 },
+      { id: 'prop_watermelon_giant', x: rampTipPos[0] + 26, y: 0, z: rampTipPos[2] + 6 },
+      { id: 'prop_concrete_barrier', x: deadEndPos[0] - 4, y: 0, z: deadEndPos[2], rotY: 1.57 },
     ];
 
     for (const item of placements) {
@@ -261,10 +263,13 @@ async function bootstrap(): Promise<void> {
       ? await ArticulatedTrain.loadConsistVisuals(assetLoader, selectedConsist)
       : undefined;
 
+    const northEntrySeg = trackGraph.getSegment('seg_north_entry');
+    const primaryStartS = Math.max(0, (northEntrySeg?.lengthM ?? 62) - 4);
+
     primaryTrain = new ArticulatedTrain(physicsWorld, trackGraph, {
       consistId: selectedConsist,
       startSegmentId: 'seg_north_entry',
-      startS: 10,
+      startS: primaryStartS,
       throttle: selectedThrottle,
       direction: 1,
       launched: autoLaunch,
@@ -285,10 +290,12 @@ async function bootstrap(): Promise<void> {
     const visuals = assetsReady
       ? await ArticulatedTrain.loadConsistVisuals(assetLoader, consistId)
       : undefined;
+    const northMainSeg = trackGraph.getSegment('seg_north_main');
+    const oncomingStartS = Math.max(0, (northMainSeg?.lengthM ?? 46) - 2);
     oncomingTrain = new ArticulatedTrain(physicsWorld, trackGraph, {
       consistId,
       startSegmentId: 'seg_north_main',
-      startS: 52,
+      startS: oncomingStartS,
       throttle: 3,
       direction: -1,
       launched: true,

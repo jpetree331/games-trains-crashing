@@ -410,11 +410,13 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
   it('derails both trains cleanly on a head-on two-train collision (direction +1 vs -1)', async () => {
     const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
     const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+    const northEntryLen = graph.getSegment('seg_north_entry')!.lengthM;
+    const northMainLen = graph.getSegment('seg_north_main')!.lengthM;
 
     const trainA = new ArticulatedTrain(pw, graph, {
       consistId: 'heavy_freight',
       startSegmentId: 'seg_north_entry',
-      startS: 20,
+      startS: Math.max(0, northEntryLen - 6),
       throttle: 2,
       direction: 1,
       initialSpeedMps: 17,
@@ -423,12 +425,15 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
     const trainB = new ArticulatedTrain(pw, graph, {
       consistId: 'steam_northern',
       startSegmentId: 'seg_north_main',
-      startS: 50,
+      startS: Math.max(0, northMainLen - 2),
       throttle: 2,
       direction: -1,
       initialSpeedMps: 17,
       launched: true,
     });
+
+    expect(trainB.leadCar.s).toBeLessThanOrEqual(northMainLen);
+    expect(trainB.leadCar.s).toBeCloseTo(northMainLen - 2, 4);
 
     pw.stepFixed(120);
 
@@ -444,27 +449,153 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
     pw.dispose();
   });
 
-  it('completes a continuous Sprint 2 oval lap at Throttle 2 without false derailment', async () => {
+  it('completes continuous Sprint 2 oval laps in heavy_iron at Throttles 1-2 without false curve_overspeed', async () => {
+    const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+    const northEntryLen = graph.getSegment('seg_north_entry')!.lengthM;
+
+    for (const throttle of [1, 2] as const) {
+      for (const consistId of ALL_TRAIN_CONSIST_IDS) {
+        const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
+        const speed = getTrainConsistSpec(consistId).throttleSpeedsMps[throttle];
+        const train = new ArticulatedTrain(pw, graph, {
+          consistId,
+          startSegmentId: 'seg_north_entry',
+          startS: Math.max(0, northEntryLen - 4),
+          throttle,
+          initialSpeedMps: speed,
+          launched: true,
+        });
+
+        // Step enough ticks to traverse full ~450 m oval loop
+        const lapTicks = Math.ceil((480 / speed) * 60);
+        pw.stepFixed(lapTicks);
+
+        expect(train.derailedCarCount).toBe(0);
+        expect(train.cars.every((c) => c.state === 'on_rail')).toBe(true);
+        expect(train.hasAnyNaN()).toBe(false);
+
+        train.dispose();
+        pw.dispose();
+      }
+    }
+  });
+
+  it('routes all 4 consists across sw_crossover=1 onto seg_crossover_ramp across Throttles 1-4 and launches at y >= 6.8 m', async () => {
+    for (const consistId of ALL_TRAIN_CONSIST_IDS) {
+      for (const throttle of [1, 2, 3, 4] as const) {
+        const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
+        const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+        graph.setSwitchBranch('sw_crossover', 1);
+
+        const northEntryLen = graph.getSegment('seg_north_entry')!.lengthM;
+        const train = new ArticulatedTrain(pw, graph, {
+          consistId,
+          startSegmentId: 'seg_north_entry',
+          startS: Math.max(0, northEntryLen - 4),
+          throttle,
+          launched: true,
+        });
+
+        let launchedTick = -1;
+        for (let tick = 0; tick < 60 * 12; tick += 1) {
+          pw.stepFixed(1);
+          if (train.leadCar.state === 'derailed') {
+            launchedTick = tick;
+            break;
+          }
+        }
+
+        expect(launchedTick).toBeGreaterThanOrEqual(0);
+        expect(train.leadCar.segmentId).toBe('seg_crossover_ramp');
+        expect(train.leadCar.derailReason).toBe('ramp_exit');
+        expect(train.leadCar.body.translation().y).toBeGreaterThanOrEqual(6.8);
+        // Trailing cars must not derail on curve_overspeed on approach or ramp
+        for (const car of train.cars) {
+          expect(car.derailReason).not.toBe('curve_overspeed');
+        }
+        expect(train.hasAnyNaN()).toBe(false);
+
+        train.dispose();
+        pw.dispose();
+      }
+    }
+  });
+
+  it('routes sw_siding=1 at Throttle 2 cleanly to seg_dead_end_siding buffer stop (dead_end)', async () => {
     const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
     const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+    graph.setSwitchBranch('sw_siding', 1);
 
+    const southEastLen = graph.getSegment('seg_south_east')!.lengthM;
     const train = new ArticulatedTrain(pw, graph, {
       consistId: 'heavy_freight',
-      startSegmentId: 'seg_north_entry',
-      startS: 10,
+      startSegmentId: 'seg_south_east',
+      startS: Math.max(0, southEastLen - 6),
       throttle: 2,
       initialSpeedMps: 17,
       launched: true,
     });
 
-    // ~24 seconds at 17 m/s = ~408 m (> ~390 m oval circumference)
-    pw.stepFixed(60 * 24);
+    for (let tick = 0; tick < 60 * 8; tick += 1) {
+      pw.stepFixed(1);
+      if (train.leadCar.state === 'derailed') {
+        break;
+      }
+    }
 
-    expect(train.derailedCarCount).toBe(0);
-    expect(train.cars.every((c) => c.state === 'on_rail')).toBe(true);
+    expect(train.leadCar.state).toBe('derailed');
+    expect(train.leadCar.segmentId).toBe('seg_dead_end_siding');
+    expect(train.leadCar.derailReason).toBe('dead_end');
+    for (const car of train.cars) {
+      expect(car.derailReason).not.toBe('curve_overspeed');
+    }
     expect(train.hasAnyNaN()).toBe(false);
 
     train.dispose();
+    pw.dispose();
+  });
+
+  it('clamps out-of-bounds spawn s and spawns direction=-1 oncoming train on seg_north_main without velocity spikes', async () => {
+    const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
+    const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+    const northMain = graph.getSegment('seg_north_main')!;
+
+    // 1. Out-of-bounds startS is clamped to sample.s in constructor
+    const clampedTrain = new ArticulatedTrain(pw, graph, {
+      consistId: 'heavy_freight',
+      startSegmentId: 'seg_north_main',
+      startS: northMain.lengthM + 25,
+      throttle: 2,
+      direction: -1,
+      launched: false,
+    });
+    expect(clampedTrain.leadCar.s).toBeCloseTo(northMain.lengthM, 6);
+    clampedTrain.dispose();
+
+    // 2. Cleanly spawned oncoming train on seg_north_main starts at 0 m/s and accelerates smoothly
+    const oncoming = new ArticulatedTrain(pw, graph, {
+      consistId: 'steam_northern',
+      startSegmentId: 'seg_north_main',
+      startS: Math.max(0, northMain.lengthM - 2),
+      throttle: 3,
+      direction: -1,
+      launched: true,
+    });
+    expect(oncoming.leadCar.s).toBeLessThanOrEqual(northMain.lengthM);
+    expect(oncoming.leadCar.s).toBeGreaterThanOrEqual(0);
+
+    pw.stepFixed(1);
+    const v1 = oncoming.leadCar.body.linvel();
+    const speed1 = Math.hypot(v1.x, v1.y, v1.z);
+    // Single 1/60 s step from rest at 8 m/s^2 should be ~0.13 m/s (no teleport velocity spike)
+    expect(speed1).toBeLessThan(1.0);
+    expect(oncoming.leadCar.state).toBe('on_rail');
+
+    pw.stepFixed(60);
+    expect(oncoming.derailedCarCount).toBe(0);
+    expect(oncoming.hasAnyNaN()).toBe(false);
+
+    oncoming.dispose();
     pw.dispose();
   });
 });

@@ -42,3 +42,27 @@
   - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates.
 - **What was NOT checked and why:**
   - Interactive WebGL browser screenshot inspection of `src/main.ts` was not executed in a headless browser from this Builder turn; Three.js track mesh construction, material setup, switch animation, glTF socket/part integration, and Rapier hybrid physics were verified via automated Vitest suites and the production Vite build.
+
+---
+
+## Fix round — 2026-12-12
+
+### Must-fix items addressed
+1. **Smoothed `Sprint2TestTrack` curves, turnouts, and spawn placement (`src/tracks/Sprint2TestTrack.ts`, `src/main.ts`, `src/tracks/TrackMeshBuilder.ts`):**
+   - Replaced the raw 17-point semicircles on `seg_east_bridge_curve` and `seg_west_curve` with `buildEasedUturnControlPoints()` (`4 m` collinear tangent lead-in/out + `12 m` smoothstep clothoid transitions + `R = 44.8669 m` circular core, `bankAngleRad = 0.45`), eliminating Catmull-Rom endpoint curvature spikes (`maxCurvature < 0.024 m^-1`) and enabling continuous oval laps at Throttles 1–2 in `heavy_iron` across all 4 consists.
+   - Replaced `seg_crossover_ramp` and `seg_dead_end_siding` with `buildSmoothTurnoutControlPoints()` (`0.5 m` straight entry + sinusoidal curvature profile `peakKappa = 0.0033 m^-1` / `bankAngleRad = 0.18` with smooth C1 sag elevation `u^2 * (1.5 - 0.5 * u)` climbing to `y = 6.8 m` on `seg_crossover_ramp`, and `peakKappa = ±0.0065 m^-1` smooth S-turn on `seg_dead_end_siding`), eliminating the `0.0705 m^-1` and `0.0479 m^-1` spikes so all 4 consists at Throttles 1–4 launch off `n_ramp_tip` (`ramp_exit` at `y >= 6.8 m`) and Throttle 2 trains reach the `seg_dead_end_siding` buffer stop (`dead_end`) without premature `curve_overspeed` or floor scraping.
+   - Adjusted `TrackMeshBuilder.ts` switch blade sample lookahead from `4.0 m` to `10.0 m` so gentle high-speed turnouts display visible switch blade divergence.
+   - Updated `src/main.ts` to lengthen `seg_north_entry` (`62 m` straight) and spawn `primaryTrain` near the east end (`lengthM - 4`) so trailing cars do not sit on `seg_west_curve` at Throttle 4, and moved ramp landing-zone target props clear of `seg_east_bridge_curve`.
+2. **Clamped spawn `s` & valid `oncomingTrain` placement (`src/trains/ArticulatedTrain.ts`, `src/main.ts`):**
+   - Updated `ArticulatedTrain` constructor to initialize the spawn cursor via `sampleSegment(options.startSegmentId, options.startS)` and clamp stored `car.segmentId` / `car.s` to `sample.segmentId` / `sample.s` (including `backRes.sample.s` for trailing cars).
+   - Updated `spawnOncomingTrain()` in `src/main.ts` to spawn `oncomingTrain` at `Math.max(0, (northMainSeg?.lengthM ?? 46) - 2)` strictly within `seg_north_main` bounds.
+3. **`TrackMeshBuilder` GPU disposal & async texture callback guard (`src/tracks/TrackMeshBuilder.ts`):**
+   - Added a `disposed` guard flag in `buildTrackMeshes()`; `dispose()` now sets `disposed = true` (idempotent) and calls `.dispose()` on `sleepersMesh` and `tiePlatesMesh`, while all three `texLoader.load` callbacks (`_albedo`, `_normal`, `_orm`) immediately dispose late textures and return without mutating materials or `textures` if `disposed` is true.
+4. **Expanded integration test coverage (`tests/train-derailment.test.ts`, `tests/track-graph.test.ts`):**
+   - Added Vitest coverage in `tests/train-derailment.test.ts` for: continuous `heavy_iron` oval laps across all 4 consists at Throttles 1–2, `sw_crossover = 1` across all 4 consists and Throttles 1–4 (`ramp_exit` at `y >= 6.8 m` without `curve_overspeed`), `sw_siding = 1` at Throttle 2 (`dead_end` at buffer stop), and clamped `startS` + `direction: -1` oncoming spawn on `seg_north_main` without velocity spikes.
+   - Added Vitest coverage in `tests/track-graph.test.ts` verifying `InstancedMesh.dispose()` calls, curvature ceilings across `Sprint2TestTrack` curves/turnouts, and late async `TextureLoader` callback disposal after `dispose()`.
+
+### Fix round verification
+- **`npm test` (`vitest run`):** **PASS** — `5 passed (5)` test files, `32 passed (32)` tests in `1.62s` (`tests/track-graph.test.ts`: 4; `tests/asset-catalog.test.ts`: 4; `tests/config-invariants.test.ts`: 6; `tests/physics-world.test.ts`: 7; `tests/train-derailment.test.ts`: 11).
+- **`npm run build` (`tsc --noEmit && vite build`):** **PASS** — zero TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-B6A1D3pr.js` (`5,104.58 kB` / `1,867.04 kB` gzip) across `37` transformed modules in `404ms`.
+- **`python tools/art/gltf_gates.py`:** **PASS** — `29/29` runtime glTF assets passed all mechanical gates.

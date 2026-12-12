@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DIORAMA_BOUNDS } from '../src/core/types';
 import { createSprint2TestTrackDefinition } from '../src/tracks/Sprint2TestTrack';
 import { buildTrackMeshes } from '../src/tracks/TrackMeshBuilder';
@@ -168,6 +168,56 @@ describe('TrackSplineGraph & TrackMeshBuilder', () => {
     expect(swVis.bladePivot.rotation.y).not.toBeCloseTo(initialBladeYaw, 3);
     expect(swVis.lanternMat.color.getHex()).toBe(0xff5522);
 
+    const sleepersDisposeSpy = vi.spyOn(bundle.sleepersMesh, 'dispose');
+    const tiePlatesDisposeSpy = vi.spyOn(bundle.tiePlatesMesh, 'dispose');
     bundle.dispose();
+    expect(sleepersDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(tiePlatesDisposeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('maintains smooth curvature bounds across Sprint2TestTrack curves/turnouts and guards late texture callbacks after dispose', () => {
+    const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+    const maxCurvature = (segId: string): number => {
+      const seg = graph.getSegment(segId)!;
+      let peak = 0;
+      for (let i = 0; i <= 100; i += 1) {
+        const k = graph.sampleSegment(segId, (i / 100) * seg.lengthM).curvature;
+        if (k > peak) peak = k;
+      }
+      return peak;
+    };
+
+    expect(maxCurvature('seg_east_bridge_curve')).toBeLessThan(0.024);
+    expect(maxCurvature('seg_west_curve')).toBeLessThan(0.024);
+    expect(maxCurvature('seg_crossover_ramp')).toBeLessThan(0.004);
+    expect(maxCurvature('seg_dead_end_siding')).toBeLessThan(0.0075);
+
+    const pendingCallbacks: Array<(tex: THREE.Texture) => void> = [];
+    const loadSpy = vi
+      .spyOn(THREE.TextureLoader.prototype, 'load')
+      .mockImplementation((_url, onLoad) => {
+        if (onLoad) {
+          pendingCallbacks.push(onLoad as (tex: THREE.Texture) => void);
+        }
+        return new THREE.Texture();
+      });
+    vi.stubGlobal('window', {});
+
+    try {
+      const bundle = buildTrackMeshes(graph, { textureBaseUrl: './assets/textures/' });
+      expect(pendingCallbacks.length).toBeGreaterThan(0);
+      bundle.dispose();
+
+      const lateTex = new THREE.Texture();
+      const texDisposeSpy = vi.spyOn(lateTex, 'dispose');
+      for (const cb of pendingCallbacks) {
+        cb(lateTex);
+      }
+      expect(texDisposeSpy).toHaveBeenCalledTimes(pendingCallbacks.length);
+      expect((bundle.railsMesh.material as THREE.MeshStandardMaterial).map).toBeNull();
+    } finally {
+      loadSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

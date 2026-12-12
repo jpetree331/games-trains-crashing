@@ -150,8 +150,9 @@ export class ArticulatedTrain {
 
     const initialSpeed = options.initialSpeedMps ?? 0;
 
-    let cursorSegId = options.startSegmentId;
-    let cursorS = options.startS;
+    const startSample = this.trackGraph.sampleSegment(options.startSegmentId, options.startS);
+    let cursorSegId = startSample.segmentId;
+    let cursorS = startSample.s;
 
     for (let i = 0; i < this.consist.cars.length; i += 1) {
       const spec = this.consist.cars[i];
@@ -183,10 +184,11 @@ export class ArticulatedTrain {
           -this.direction * spacing,
         );
         cursorSegId = backRes.segmentId;
-        cursorS = backRes.s;
+        cursorS = backRes.sample.s;
       }
 
-      const sample = this.trackGraph.sampleSegment(cursorSegId, cursorS);
+      const sample =
+        i === 0 ? startSample : this.trackGraph.sampleSegment(cursorSegId, cursorS);
       const spawnQuat = sample.quaternion.clone();
       if (this.direction === -1) {
         spawnQuat.multiply(_tmpQuatFlip);
@@ -244,8 +246,8 @@ export class ArticulatedTrain {
         collider,
         state: 'on_rail',
         derailReason: 'none',
-        segmentId: cursorSegId,
-        s: cursorS,
+        segmentId: sample.segmentId,
+        s: sample.s,
         speedMps: initialSpeed,
         wheelAngleRad: 0,
         bogieFrontZ,

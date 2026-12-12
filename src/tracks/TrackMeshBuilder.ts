@@ -248,6 +248,7 @@ export function buildTrackMeshes(
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
+  let disposed = false;
 
   const steelRailMat = new THREE.MeshStandardMaterial({
     color: 0xc8ced8,
@@ -389,8 +390,14 @@ export function buildTrackMeshes(
         continue;
       }
       const junctionSample = graph.sampleSegment(sw.incomingSegmentId, inSeg.lengthM);
-      const b0Sample = graph.sampleSegment(sw.branchSegmentIds[0], Math.min(4.0, graph.getSegment(sw.branchSegmentIds[0])!.lengthM * 0.5));
-      const b1Sample = graph.sampleSegment(sw.branchSegmentIds[1], Math.min(4.0, graph.getSegment(sw.branchSegmentIds[1])!.lengthM * 0.5));
+      const b0Sample = graph.sampleSegment(
+        sw.branchSegmentIds[0],
+        Math.min(10.0, graph.getSegment(sw.branchSegmentIds[0])!.lengthM * 0.5),
+      );
+      const b1Sample = graph.sampleSegment(
+        sw.branchSegmentIds[1],
+        Math.min(10.0, graph.getSegment(sw.branchSegmentIds[1])!.lengthM * 0.5),
+      );
 
       const angle0 = Math.atan2(
         b0Sample.tangent.dot(junctionSample.right),
@@ -520,14 +527,26 @@ export function buildTrackMeshes(
       };
 
       texLoader.load(`${texBase}${stem}_albedo.webp`, (t) => {
+        if (disposed) {
+          t.dispose();
+          return;
+        }
         mat.map = configure(t, true);
         mat.needsUpdate = true;
       });
       texLoader.load(`${texBase}${stem}_normal.webp`, (t) => {
+        if (disposed) {
+          t.dispose();
+          return;
+        }
         mat.normalMap = configure(t, false);
         mat.needsUpdate = true;
       });
       texLoader.load(`${texBase}${stem}_orm.webp`, (t) => {
+        if (disposed) {
+          t.dispose();
+          return;
+        }
         const orm = configure(t, false);
         mat.aoMap = orm;
         mat.roughnessMap = orm;
@@ -567,6 +586,12 @@ export function buildTrackMeshes(
   syncWithGraph(0, true);
 
   const dispose = (): void => {
+    if (disposed) {
+      return;
+    }
+    disposed = true;
+    sleepersMesh.dispose();
+    tiePlatesMesh.dispose();
     for (const geo of geometries) {
       geo.dispose();
     }
