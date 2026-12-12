@@ -1,4 +1,860 @@
 {
   "version": 1,
-  "assets": []
+  "assets": [
+    {
+      "id": "loco_diesel_heavy",
+      "lane": "locomotives",
+      "path": "models/locomotives/loco_diesel_heavy/loco_diesel_heavy.gltf",
+      "tris": 9328,
+      "triBudget": 16000,
+      "massKg": 188000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.55,
+          2.34,
+          10.65
+        ],
+        "center": [
+          0.0,
+          2.34,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3",
+        "wheelset_4",
+        "wheelset_5"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear",
+        "socket_headlight",
+        "socket_exhaust"
+      ],
+      "sha256": "76b4c271fd21b15c33efeb22b206a0a82aeb89b034af9ba2322acc5e3237d1aa"
+    },
+    {
+      "id": "loco_bullet_hsr",
+      "lane": "locomotives",
+      "path": "models/locomotives/loco_bullet_hsr/loco_bullet_hsr.gltf",
+      "tris": 6472,
+      "triBudget": 15000,
+      "massKg": 74000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.58,
+          2.15,
+          10.85
+        ],
+        "center": [
+          0.0,
+          2.15,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear",
+        "socket_headlight",
+        "socket_exhaust"
+      ],
+      "sha256": "c7ee3ce9072c977cb73fa8c3f276a9b8439a9cbebc56eb87fcbd125be4f44926"
+    },
+    {
+      "id": "loco_steam_express",
+      "lane": "locomotives",
+      "path": "models/locomotives/loco_steam_express/loco_steam_express.gltf",
+      "tris": 9552,
+      "triBudget": 16000,
+      "massKg": 215000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.56,
+          2.36,
+          9.85
+        ],
+        "center": [
+          0.0,
+          2.36,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3",
+        "wheelset_4",
+        "wheelset_5",
+        "wheelset_6",
+        "wheelset_7"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear",
+        "socket_headlight",
+        "socket_exhaust"
+      ],
+      "sha256": "4d4c0d09083fe878df82c52b3dba2711c6b5965c7f8f33ca043df9b81b41cbb7"
+    },
+    {
+      "id": "car_steam_tender",
+      "lane": "rolling_stock",
+      "path": "models/rolling_stock/car_steam_tender/car_steam_tender.gltf",
+      "tris": 4404,
+      "triBudget": 8500,
+      "massKg": 96000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.54,
+          2.15,
+          6.7
+        ],
+        "center": [
+          0.0,
+          2.15,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear"
+      ],
+      "sha256": "a9dd92684e7265df12193557c895e362ff0758efad99545726cbebb2dad31d49"
+    },
+    {
+      "id": "car_bullet_coach",
+      "lane": "rolling_stock",
+      "path": "models/rolling_stock/car_bullet_coach/car_bullet_coach.gltf",
+      "tris": 4968,
+      "triBudget": 8500,
+      "massKg": 52000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.58,
+          2.05,
+          9.9
+        ],
+        "center": [
+          0.0,
+          2.05,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear"
+      ],
+      "sha256": "f4699a5fa5aaf42b337bd04715026f4d91abc02ad8a7104257963a1582f664c4"
+    },
+    {
+      "id": "car_boxcar_freight",
+      "lane": "rolling_stock",
+      "path": "models/rolling_stock/car_boxcar_freight/car_boxcar_freight.gltf",
+      "tris": 4272,
+      "triBudget": 8500,
+      "massKg": 82000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.56,
+          2.26,
+          8.3
+        ],
+        "center": [
+          0.0,
+          2.26,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear"
+      ],
+      "sha256": "f9e1b8d9a012d2c756a3fa20453a9540327aad320e6a52bb09ec89eb470bea70"
+    },
+    {
+      "id": "car_tanker_fuel",
+      "lane": "rolling_stock",
+      "path": "models/rolling_stock/car_tanker_fuel/car_tanker_fuel.gltf",
+      "tris": 4332,
+      "triBudget": 8800,
+      "massKg": 94000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.5,
+          2.3,
+          8.1
+        ],
+        "center": [
+          0.0,
+          2.3,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear"
+      ],
+      "explosive": {
+        "blastRadiusM": 22.0,
+        "peakImpulse": 950000.0
+      },
+      "sha256": "4c35635c0e2c46ea9e8964696571fb9ff42def08c6065ec7e46bdae7a8d8d036"
+    },
+    {
+      "id": "car_flatbed_containers",
+      "lane": "rolling_stock",
+      "path": "models/rolling_stock/car_flatbed_containers/car_flatbed_containers.gltf",
+      "tris": 4164,
+      "triBudget": 8500,
+      "massKg": 36000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.46,
+          0.76,
+          9.05
+        ],
+        "center": [
+          0.0,
+          0.76,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear",
+        "socket_cargo_0",
+        "socket_cargo_upper"
+      ],
+      "sha256": "c3b2feab2c80068a5decdca42ada538cd8725147d70238140783df7bcbb79249"
+    },
+    {
+      "id": "car_hopper_coal",
+      "lane": "rolling_stock",
+      "path": "models/rolling_stock/car_hopper_coal/car_hopper_coal.gltf",
+      "tris": 4404,
+      "triBudget": 8500,
+      "massKg": 108000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.55,
+          2.15,
+          7.95
+        ],
+        "center": [
+          0.0,
+          2.15,
+          0.0
+        ]
+      },
+      "parts": [
+        "bogie_front",
+        "bogie_rear",
+        "wheelset_0",
+        "wheelset_1",
+        "wheelset_2",
+        "wheelset_3"
+      ],
+      "sockets": [
+        "socket_coupler_front",
+        "socket_coupler_rear",
+        "socket_cargo_0"
+      ],
+      "sha256": "f0d2033e9b90fed9839263bb532e6e36c99b553b4d2ceb80186bd5239ee4a17c"
+    },
+    {
+      "id": "bridge_truss_span",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_truss_span/bridge_truss_span.gltf",
+      "tris": 3528,
+      "triBudget": 8000,
+      "massKg": 185000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          2.75,
+          3.25,
+          12.0
+        ],
+        "center": [
+          0.0,
+          3.25,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_deck_front",
+        "socket_deck_rear",
+        "socket_pier_front",
+        "socket_pier_rear"
+      ],
+      "sha256": "4806200fafa11287fcc2bffaaab65abec7fde1335fdba595dd2cdd8f9b8bb717"
+    },
+    {
+      "id": "bridge_girder_deck",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_girder_deck/bridge_girder_deck.gltf",
+      "tris": 2728,
+      "triBudget": 6500,
+      "massKg": 142000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          2.25,
+          1.45,
+          10.0
+        ],
+        "center": [
+          0.0,
+          1.45,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_deck_front",
+        "socket_deck_rear",
+        "socket_pier_front",
+        "socket_pier_rear"
+      ],
+      "sha256": "edbb0e9c4d7dd3248c41ebb29dfe82a3c8797b443f7f8286ef083f7dcdc5bff1"
+    },
+    {
+      "id": "bridge_arch_segment",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_arch_segment/bridge_arch_segment.gltf",
+      "tris": 2684,
+      "triBudget": 7000,
+      "massKg": 240000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          2.4,
+          6.0,
+          8.0
+        ],
+        "center": [
+          0.0,
+          6.0,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_deck_front",
+        "socket_deck_rear"
+      ],
+      "sha256": "61bd37fc27c56c47d462892bcadac1cbe27686271aaea740891220a84d04b0c7"
+    },
+    {
+      "id": "bridge_pier_tall",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_pier_tall/bridge_pier_tall.gltf",
+      "tris": 292,
+      "triBudget": 4500,
+      "massKg": 320000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          3.2,
+          7.0,
+          1.6
+        ],
+        "center": [
+          0.0,
+          7.0,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_top_bearing"
+      ],
+      "fractureChunkIds": [
+        "bridge_pier_chunk_base",
+        "bridge_pier_chunk_mid",
+        "bridge_pier_chunk_cap"
+      ],
+      "sha256": "737a471bd86e99142627eea56c37654c72bd59711b92ea2e1f4caf277ab2bfaa"
+    },
+    {
+      "id": "bridge_pier_chunk_base",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_pier_chunk_base/bridge_pier_chunk_base.gltf",
+      "tris": 198,
+      "triBudget": 3500,
+      "massKg": 120000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          3.2,
+          2.35,
+          1.6
+        ],
+        "center": [
+          0.0,
+          2.35,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "fe50d23b511d497da8ab85e1c069379bf4fb26ac418b8d698358afcfb54b4093"
+    },
+    {
+      "id": "bridge_pier_chunk_mid",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_pier_chunk_mid/bridge_pier_chunk_mid.gltf",
+      "tris": 192,
+      "triBudget": 3500,
+      "massKg": 95000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          2.25,
+          2.35,
+          1.15
+        ],
+        "center": [
+          0.0,
+          2.35,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "8d6d6f348005aa17e86dec2efc252499a2e6df1a4b5cde1989ce952169c58d7a"
+    },
+    {
+      "id": "bridge_pier_chunk_cap",
+      "lane": "bridges",
+      "path": "models/bridges/bridge_pier_chunk_cap/bridge_pier_chunk_cap.gltf",
+      "tris": 286,
+      "triBudget": 3500,
+      "massKg": 105000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          3.2,
+          2.2,
+          1.5
+        ],
+        "center": [
+          0.0,
+          2.2,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "2a322fb1a4bae196a935c4ffaf10e59cd1c933cb9c9a354c6ca0ffc321b728f4"
+    },
+    {
+      "id": "bldg_glass_column",
+      "lane": "buildings",
+      "path": "models/buildings/bldg_glass_column/bldg_glass_column.gltf",
+      "tris": 372,
+      "triBudget": 1800,
+      "massKg": 18000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          0.52,
+          2.25,
+          0.52
+        ],
+        "center": [
+          0.0,
+          2.25,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "5b66b71492d0075ea61354d71374861f237c24897c3dbdb0ff0cc8d4342516eb"
+    },
+    {
+      "id": "bldg_glass_floor_slab",
+      "lane": "buildings",
+      "path": "models/buildings/bldg_glass_floor_slab/bldg_glass_floor_slab.gltf",
+      "tris": 396,
+      "triBudget": 3200,
+      "massKg": 165000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          7.0,
+          0.29,
+          7.0
+        ],
+        "center": [
+          0.0,
+          0.29,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_top_center"
+      ],
+      "sha256": "781e667f8ff5235db60c02ebc4dd9accc5b343c4ac4d048ae04c32fc2941e7be"
+    },
+    {
+      "id": "bldg_curtain_panel",
+      "lane": "buildings",
+      "path": "models/buildings/bldg_curtain_panel/bldg_curtain_panel.gltf",
+      "tris": 484,
+      "triBudget": 2000,
+      "massKg": 6500,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          2.2,
+          2.25,
+          0.18
+        ],
+        "center": [
+          0.0,
+          2.25,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "b387705161a84a76cccefbb3358fac0de68e3676defdeb4cf7466c4cda62145c"
+    },
+    {
+      "id": "bldg_brick_tier",
+      "lane": "buildings",
+      "path": "models/buildings/bldg_brick_tier/bldg_brick_tier.gltf",
+      "tris": 1716,
+      "triBudget": 5600,
+      "massKg": 195000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          5.1,
+          2.1,
+          5.1
+        ],
+        "center": [
+          0.0,
+          2.1,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_top_center"
+      ],
+      "sha256": "18503ee69f75cd12168ff883df3de1a4624b3f5babb5c707a1f70209681106ad"
+    },
+    {
+      "id": "bldg_roof_mechanical",
+      "lane": "buildings",
+      "path": "models/buildings/bldg_roof_mechanical/bldg_roof_mechanical.gltf",
+      "tris": 720,
+      "triBudget": 4800,
+      "massKg": 88000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          7.0,
+          1.9,
+          7.0
+        ],
+        "center": [
+          0.0,
+          1.9,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "c0ac783e6affdbf6412276e41f6cb9e04bf946fecf077ab94625a9e5558a4c41"
+    },
+    {
+      "id": "prop_shipping_container",
+      "lane": "props",
+      "path": "models/props/prop_shipping_container/prop_shipping_container.gltf",
+      "tris": 540,
+      "triBudget": 2400,
+      "massKg": 28000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.22,
+          1.3,
+          6.1
+        ],
+        "center": [
+          0.0,
+          1.3,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "738ad99ff28b9dc76705748488d553522f894219ba6ca758d5e02d3c49318317"
+    },
+    {
+      "id": "prop_launch_ramp",
+      "lane": "props",
+      "path": "models/props/prop_launch_ramp/prop_launch_ramp.gltf",
+      "tris": 264,
+      "triBudget": 2400,
+      "massKg": 14000,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          1.55,
+          0.93,
+          3.7
+        ],
+        "center": [
+          0.0,
+          0.93,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [
+        "socket_entry",
+        "socket_exit"
+      ],
+      "sha256": "915e58c03f2caf3e3a2ca92adc26990b640157f6f00b2fd6e00bf96d33b3ab3d"
+    },
+    {
+      "id": "prop_fuel_barrel_cluster",
+      "lane": "props",
+      "path": "models/props/prop_fuel_barrel_cluster/prop_fuel_barrel_cluster.gltf",
+      "tris": 908,
+      "triBudget": 2800,
+      "massKg": 1600,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          0.98,
+          0.55,
+          0.66
+        ],
+        "center": [
+          0.0,
+          0.55,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "explosive": {
+        "blastRadiusM": 12.0,
+        "peakImpulse": 420000.0
+      },
+      "sha256": "35efffdd636f14556aea797406873835f5ad72ef6b3d3ffcfeb6b7e58bf58c30"
+    },
+    {
+      "id": "prop_concrete_barrier",
+      "lane": "props",
+      "path": "models/props/prop_concrete_barrier/prop_concrete_barrier.gltf",
+      "tris": 136,
+      "triBudget": 900,
+      "massKg": 3800,
+      "collision": {
+        "kind": "box",
+        "halfExtents": [
+          0.4,
+          0.55,
+          2.0
+        ],
+        "center": [
+          0.0,
+          0.55,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "903f4b58b14200e24bc822af74a96d5e39f827aba19a2ce7dbf04db0e333a781"
+    },
+    {
+      "id": "prop_pine_tree",
+      "lane": "props",
+      "path": "models/props/prop_pine_tree/prop_pine_tree.gltf",
+      "tris": 332,
+      "triBudget": 1800,
+      "massKg": 1200,
+      "collision": {
+        "kind": "cylinder",
+        "radius": 1.5,
+        "halfHeight": 3.8,
+        "center": [
+          0.0,
+          3.8,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "74f88bcea0a821db3c71022b54307d38e09a16ecc2f425b95e34d4f394c18378"
+    },
+    {
+      "id": "prop_signal_gantry",
+      "lane": "props",
+      "path": "models/props/prop_signal_gantry/prop_signal_gantry.gltf",
+      "tris": 1136,
+      "triBudget": 2800,
+      "massKg": 7500,
+      "collision": {
+        "kind": "compound_boxes",
+        "boxes": [
+          {
+            "center": [
+              -3.05,
+              3.4,
+              0.0
+            ],
+            "halfExtents": [
+              0.38,
+              3.4,
+              0.48
+            ]
+          },
+          {
+            "center": [
+              3.05,
+              3.4,
+              0.0
+            ],
+            "halfExtents": [
+              0.38,
+              3.4,
+              0.48
+            ]
+          },
+          {
+            "center": [
+              0.0,
+              6.2,
+              0.0
+            ],
+            "halfExtents": [
+              3.3,
+              0.6,
+              0.48
+            ]
+          }
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "cede2ed6e11318333d441ae4bd07a6f43e9ebc050cd45a18916951b2c98cec39"
+    },
+    {
+      "id": "prop_bowling_pin_giant",
+      "lane": "props",
+      "path": "models/props/prop_bowling_pin_giant/prop_bowling_pin_giant.gltf",
+      "tris": 668,
+      "triBudget": 1800,
+      "massKg": 2400,
+      "collision": {
+        "kind": "cylinder",
+        "radius": 0.74,
+        "halfHeight": 2.4,
+        "center": [
+          0.0,
+          2.4,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "7c55b210975ad58fc9c8c59e1d7c54d68b0156d81ef27874be9ecee7223cded0"
+    },
+    {
+      "id": "prop_watermelon_giant",
+      "lane": "props",
+      "path": "models/props/prop_watermelon_giant/prop_watermelon_giant.gltf",
+      "tris": 464,
+      "triBudget": 1600,
+      "massKg": 3200,
+      "collision": {
+        "kind": "cylinder",
+        "radius": 1.38,
+        "halfHeight": 1.38,
+        "center": [
+          0.0,
+          1.38,
+          0.0
+        ]
+      },
+      "parts": [],
+      "sockets": [],
+      "sha256": "91e5bba5f41175fc41444fc8aa2150b3e2699c9acc1e21c3cc9897d1146ec6fa"
+    }
+  ]
 }

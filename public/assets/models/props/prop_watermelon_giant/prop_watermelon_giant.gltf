@@ -1,0 +1,364 @@
+{
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 342,
+      "max": [
+        1.3799999952316284,
+        2.759999990463257,
+        1.7000000476837158
+      ],
+      "min": [
+        -1.3799999952316284,
+        0,
+        -1.7000000476837158
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 342,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 342,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 342,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5123,
+      "count": 342,
+      "normalized": true,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5123,
+      "count": 1308,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 34,
+      "max": [
+        0.14000000059604645,
+        1.5199999809265137,
+        -1.6299999952316284
+      ],
+      "min": [
+        -0.14000000059604645,
+        1.2400000095367432,
+        -1.96999990940094
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5126,
+      "count": 34,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 34,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 9,
+      "componentType": 5126,
+      "count": 34,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 10,
+      "componentType": 5123,
+      "count": 34,
+      "normalized": true,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 11,
+      "componentType": 5123,
+      "count": 84,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "generator": "TrainsCrashing-Blender5.2-Pipeline",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 4104,
+      "byteOffset": 0,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 4104,
+      "byteOffset": 4104,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 2736,
+      "byteOffset": 8208,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 5472,
+      "byteOffset": 10944,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 2736,
+      "byteOffset": 16416,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 2616,
+      "byteOffset": 19152,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 408,
+      "byteOffset": 21768,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 408,
+      "byteOffset": 22176,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 272,
+      "byteOffset": 22584,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 544,
+      "byteOffset": 22856,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 272,
+      "byteOffset": 23400,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 168,
+      "byteOffset": 23672,
+      "target": 34963
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 23840,
+      "uri": "prop_watermelon_giant.bin"
+    }
+  ],
+  "extensionsRequired": [
+    "EXT_texture_webp"
+  ],
+  "extensionsUsed": [
+    "EXT_texture_webp"
+  ],
+  "images": [
+    {
+      "mimeType": "image/webp",
+      "name": "funny_watermelon_normal.webp",
+      "uri": "../../../textures/funny_watermelon_normal.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "name": "funny_watermelon_orm.webp",
+      "uri": "../../../textures/funny_watermelon_orm.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "name": "funny_watermelon_albedo.webp",
+      "uri": "../../../textures/funny_watermelon_albedo.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "name": "foliage_pine_normal.webp",
+      "uri": "../../../textures/foliage_pine_normal.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "name": "foliage_pine_orm.webp",
+      "uri": "../../../textures/foliage_pine_orm.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "name": "foliage_pine_albedo.webp",
+      "uri": "../../../textures/foliage_pine_albedo.webp"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "funny_watermelon",
+      "normalTexture": {
+        "index": 0
+      },
+      "occlusionTexture": {
+        "index": 1
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 2
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "foliage_pine",
+      "normalTexture": {
+        "index": 3
+      },
+      "occlusionTexture": {
+        "index": 4
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 5
+        },
+        "metallicRoughnessTexture": {
+          "index": 4
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "prop_watermelon_giant",
+      "primitives": [
+        {
+          "attributes": {
+            "COLOR_0": 4,
+            "NORMAL": 1,
+            "POSITION": 0,
+            "TANGENT": 3,
+            "TEXCOORD_0": 2
+          },
+          "indices": 5,
+          "material": 0
+        },
+        {
+          "attributes": {
+            "COLOR_0": 10,
+            "NORMAL": 7,
+            "POSITION": 6,
+            "TANGENT": 9,
+            "TEXCOORD_0": 8
+          },
+          "indices": 11,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "mesh": 0,
+      "name": "prop_watermelon_giant"
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 0
+        }
+      },
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 1
+        }
+      },
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 2
+        }
+      },
+      "sampler": 0,
+      "source": 2
+    },
+    {
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 3
+        }
+      },
+      "sampler": 0,
+      "source": 3
+    },
+    {
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 4
+        }
+      },
+      "sampler": 0,
+      "source": 4
+    },
+    {
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 5
+        }
+      },
+      "sampler": 0,
+      "source": 5
+    }
+  ]
+}
