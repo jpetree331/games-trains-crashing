@@ -284,6 +284,15 @@ export class AssetLoader {
     return instantiateFromPrototype(prototype);
   }
 
+  /**
+   * Synchronously clones an already-preloaded prototype without awaiting fetch.
+   * Returns null if the prototype has not been loaded yet.
+   */
+  public instantiateCached(id: string): AssetInstance | null {
+    const prototype = this.loadedPrototypes.get(id);
+    return prototype ? instantiateFromPrototype(prototype) : null;
+  }
+
   public dispose(): void {
     const disposedGeos = new Set<THREE.BufferGeometry>();
     const disposedMats = new Set<THREE.Material>();

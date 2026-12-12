@@ -1,32 +1,33 @@
-import * as THREE from 'three';
-import { AssetLoader, type AssetInstance } from './assets/AssetLoader';
-import type { PhysicsModeId, ThrottleLevel, TrainConsistId } from './core/types';
-import { PhysicsWorld, RAPIER } from './physics/PhysicsWorld';
+import { AssetLoader } from './assets/AssetLoader';
+import type {
+  HotspotObstacleKind,
+  PhysicsModeId,
+  StageId,
+  ThrottleLevel,
+  TrainConsistId,
+} from './core/types';
+import { PhysicsWorld } from './physics/PhysicsWorld';
 import { DioramaCamera } from './renderer/DioramaCamera';
 import { DioramaPlinth } from './renderer/DioramaPlinth';
 import { RenderRig } from './renderer/RenderRig';
 import {
-  createSprint2TestTrackDefinition,
-  getSprint2TargetPropPlacements,
-} from './tracks/Sprint2TestTrack';
-import { buildTrackMeshes } from './tracks/TrackMeshBuilder';
-import { TrackSplineGraph } from './tracks/TrackSplineGraph';
-import { ArticulatedTrain } from './trains/ArticulatedTrain';
+  ALL_STAGE_IDS,
+  STAGE_ASSET_PRELOAD_IDS,
+  type StageDestructionStats,
+  StageManager,
+} from './stages/StageManager';
 import { ALL_TRAIN_CONSIST_IDS } from './trains/TrainConsists';
-
-interface DynamicPropRecord {
-  body: RAPIER.RigidBody;
-  visual: AssetInstance;
-}
 
 interface GameDebugApi {
   getState: () => {
+    stageId: StageId;
     mode: PhysicsModeId;
     consistId: TrainConsistId;
     throttle: ThrottleLevel;
     launched: boolean;
-    spanCollapsed: boolean;
     switches: Array<{ id: string; activeBranchIndex: 0 | 1 }>;
+    hotspots: Array<{ id: string; label: string; kind: HotspotObstacleKind }>;
+    stats: StageDestructionStats;
     cars: Array<{
       index: number;
       assetId: string;
@@ -53,12 +54,15 @@ interface GameDebugApi {
   launch: () => void;
   stop: () => void;
   reset: () => Promise<void>;
+  setStage: (stageId: StageId) => Promise<void>;
   setMode: (mode: PhysicsModeId) => void;
   setThrottle: (level: ThrottleLevel) => void;
   setConsist: (consistId: TrainConsistId) => Promise<void>;
   toggleSwitch: (switchId?: string) => 0 | 1;
+  cycleHotspot: (slotId?: string) => Promise<HotspotObstacleKind>;
+  setHotspot: (slotId: string, kind: HotspotObstacleKind) => Promise<void>;
   spawnOncoming: () => Promise<void>;
-  collapseSpan: () => void;
+  collapseSpan: (structureId?: string) => void;
 }
 
 declare global {
@@ -76,10 +80,10 @@ async function bootstrap(): Promise<void> {
   const aspect = Math.max(1, window.innerWidth) / Math.max(1, window.innerHeight);
   const dioramaCamera = new DioramaCamera(aspect);
   dioramaCamera.setPose({
-    target: [0, 3.5, 0],
-    azimuthDeg: 38,
-    elevationDeg: 28,
-    distance: 108,
+    target: [0, 9.0, -14],
+    azimuthDeg: 34,
+    elevationDeg: 27,
+    distance: 118,
     immediate: true,
   });
 
@@ -103,214 +107,36 @@ async function bootstrap(): Promise<void> {
     createTabletopFloor: true,
   });
 
-  const trackGraph = new TrackSplineGraph(createSprint2TestTrackDefinition());
-  const trackBundle = buildTrackMeshes(trackGraph, {
-    textureBaseUrl: './assets/textures/',
-  });
-  renderRig.scene.add(trackBundle.root);
-
-  // Decorative bridge girder visuals beneath the collapsible East curve span
-  const scenicGroup = new THREE.Group();
-  scenicGroup.name = 'Sprint2ScenicGroup';
-  renderRig.scene.add(scenicGroup);
-
-  const dynamicGroup = new THREE.Group();
-  dynamicGroup.name = 'Sprint2DynamicEntities';
-  renderRig.scene.add(dynamicGroup);
-
-  // Preload catalog & core assets so train/prop spawning is snappy
   let assetsReady = false;
   try {
-    await assetLoader.preloadAll([
-      'loco_diesel_heavy',
-      'loco_bullet_hsr',
-      'loco_steam_express',
-      'car_steam_tender',
-      'car_bullet_coach',
-      'car_boxcar_freight',
-      'car_tanker_fuel',
-      'car_flatbed_containers',
-      'car_hopper_coal',
-      'prop_shipping_container',
-      'prop_concrete_barrier',
-      'prop_fuel_barrel_cluster',
-      'prop_bowling_pin_giant',
-      'prop_watermelon_giant',
-      'prop_pine_tree',
-      'prop_signal_gantry',
-    ]);
+    await assetLoader.preloadAll(STAGE_ASSET_PRELOAD_IDS);
     assetsReady = true;
   } catch (err) {
     console.error('Failed to preload assets:', err);
   }
 
-  if (assetsReady) {
-    const gantry = await assetLoader.instantiateAsset('prop_signal_gantry');
-    gantry.root.position.set(-22, 0, -34);
-    gantry.root.rotation.y = Math.PI * 0.5;
-    scenicGroup.add(gantry.root);
+  const stageManager = new StageManager(physicsWorld, {
+    assetLoader: assetsReady ? assetLoader : null,
+    textureBaseUrl: './assets/textures/',
+    camera: dioramaCamera,
+    useVisualMeshes: true,
+  });
+  renderRig.scene.add(stageManager.root);
 
-    for (const [tx, tz] of [
-      [-60, -45],
-      [-55, 45],
-      [62, -48],
-      [60, 48],
-      [-8, -18],
-      [48, -12],
-    ]) {
-      const tree = await assetLoader.instantiateAsset('prop_pine_tree');
-      tree.root.position.set(tx, 0, tz);
-      scenicGroup.add(tree.root);
-    }
-  }
-
-  let selectedConsist: TrainConsistId = 'heavy_freight';
-  let selectedThrottle: ThrottleLevel = 2;
-  let primaryTrain: ArticulatedTrain | null = null;
-  let oncomingTrain: ArticulatedTrain | null = null;
-  const dynamicProps: DynamicPropRecord[] = [];
-  let spanCollapsed = false;
-
-  const spawnStaticBufferStopColliders = (): void => {
-    for (const stop of trackBundle.bufferStops) {
-      const [hx, hy, hz] = stop.halfExtents;
-      const bodyDesc = RAPIER.RigidBodyDesc.fixed()
-        .setTranslation(stop.position.x, stop.position.y + hy, stop.position.z)
-        .setRotation({
-          x: stop.quaternion.x,
-          y: stop.quaternion.y,
-          z: stop.quaternion.z,
-          w: stop.quaternion.w,
-        });
-      physicsWorld.createTrackedBody(
-        bodyDesc,
-        [RAPIER.ColliderDesc.cuboid(hx, hy, hz)],
-        'static',
-      );
-    }
-  };
-
-  const spawnTargetProps = async (): Promise<void> => {
-    if (!assetsReady) return;
-
-    // Target cluster in north-apron jump-ramp landing zone & siding
-    const placements = getSprint2TargetPropPlacements(trackGraph);
-
-    for (const item of placements) {
-      const visual = await assetLoader.instantiateAsset(item.id);
-      const entry = assetLoader.getEntry(item.id);
-      const rot = new THREE.Quaternion().setFromAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        item.rotY ?? 0,
-      );
-      const colSpec = entry?.collision;
-      const colliderDescs: RAPIER.ColliderDesc[] = [];
-      if (colSpec?.kind === 'cylinder' && colSpec.radius && colSpec.halfHeight) {
-        const c = colSpec.center ?? [0, colSpec.halfHeight, 0];
-        colliderDescs.push(
-          RAPIER.ColliderDesc.cylinder(colSpec.halfHeight, colSpec.radius)
-            .setTranslation(c[0], c[1], c[2])
-            .setMass(entry?.massKg ?? 1000),
-        );
-      } else {
-        const he = colSpec?.halfExtents ?? [1, 1, 1];
-        const c = colSpec?.center ?? [0, he[1], 0];
-        colliderDescs.push(
-          RAPIER.ColliderDesc.cuboid(he[0], he[1], he[2])
-            .setTranslation(c[0], c[1], c[2])
-            .setMass(entry?.massKg ?? 2000),
-        );
-      }
-
-      const { body } = physicsWorld.createTrackedBody(
-        RAPIER.RigidBodyDesc.dynamic()
-          .setTranslation(item.x, item.y, item.z)
-          .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w }),
-        colliderDescs,
-        'debris',
-      );
-      visual.root.position.set(item.x, item.y, item.z);
-      visual.root.quaternion.copy(rot);
-      dynamicGroup.add(visual.root);
-      dynamicProps.push({ body, visual });
-    }
-  };
-
-  const resetScene = async (autoLaunch = false): Promise<void> => {
-    primaryTrain?.dispose();
-    primaryTrain = null;
-    oncomingTrain?.dispose();
-    oncomingTrain = null;
-    dynamicProps.length = 0;
-    dynamicGroup.clear();
-
-    trackGraph.resetCollapsedStructures();
-    spanCollapsed = false;
-    physicsWorld.reset();
-
-    spawnStaticBufferStopColliders();
-    await spawnTargetProps();
-
-    const visuals = assetsReady
-      ? await ArticulatedTrain.loadConsistVisuals(assetLoader, selectedConsist)
-      : undefined;
-
-    const northEntrySeg = trackGraph.getSegment('seg_north_entry');
-    const primaryStartS = Math.max(0, (northEntrySeg?.lengthM ?? 62) - 4);
-
-    primaryTrain = new ArticulatedTrain(physicsWorld, trackGraph, {
-      consistId: selectedConsist,
-      startSegmentId: 'seg_north_entry',
-      startS: primaryStartS,
-      throttle: selectedThrottle,
-      direction: 1,
-      launched: autoLaunch,
-      carVisuals: visuals?.carVisuals,
-      cargoVisuals: visuals?.cargoVisuals,
-    });
-    dynamicGroup.add(primaryTrain.visualGroup);
-    updateBadge();
-  };
-
-  const spawnOncomingTrain = async (): Promise<void> => {
-    if (oncomingTrain) {
-      oncomingTrain.dispose();
-      dynamicGroup.remove(oncomingTrain.visualGroup);
-      oncomingTrain = null;
-    }
-    const consistId: TrainConsistId = 'steam_northern';
-    const visuals = assetsReady
-      ? await ArticulatedTrain.loadConsistVisuals(assetLoader, consistId)
-      : undefined;
-    const northMainSeg = trackGraph.getSegment('seg_north_main');
-    const oncomingStartS = Math.max(0, (northMainSeg?.lengthM ?? 46) - 2);
-    oncomingTrain = new ArticulatedTrain(physicsWorld, trackGraph, {
-      consistId,
-      startSegmentId: 'seg_north_main',
-      startS: oncomingStartS,
-      throttle: 2,
-      direction: -1,
-      launched: true,
-      carVisuals: visuals?.carVisuals,
-      cargoVisuals: visuals?.cargoVisuals,
-    });
-    dynamicGroup.add(oncomingTrain.visualGroup);
-    updateBadge();
-  };
-
-  // Sprint 2 temporary developer controls HUD
+  // Sprint 3 temporary developer controls HUD (replaced by Sprint 5 KidHud)
   const badge = document.createElement('div');
   badge.className = 'rig-badge';
   badge.style.flexWrap = 'wrap';
   badge.style.maxWidth = 'calc(100vw - 32px)';
 
   const statusLabel = document.createElement('span');
+  const stageBtn = document.createElement('button');
   const launchBtn = document.createElement('button');
   const resetBtn = document.createElement('button');
   const consistBtn = document.createElement('button');
   const throttleBtn = document.createElement('button');
-  const switchCrossBtn = document.createElement('button');
-  const switchSidingBtn = document.createElement('button');
+  const switchPrimaryBtn = document.createElement('button');
+  const hotspotBtn = document.createElement('button');
   const modeBtn = document.createElement('button');
   const oncomingBtn = document.createElement('button');
   const collapseBtn = document.createElement('button');
@@ -318,32 +144,41 @@ async function bootstrap(): Promise<void> {
 
   const updateBadge = (): void => {
     const modeLabel = physicsWorld.mode === 'heavy_iron' ? 'Heavy Iron' : 'Cartoon Chaos';
-    const crossSw = trackGraph.getSwitch('sw_crossover')?.activeBranchIndex ?? 0;
-    const sidingSw = trackGraph.getSwitch('sw_siding')?.activeBranchIndex ?? 0;
-    const derailed = primaryTrain?.derailedCarCount ?? 0;
-    const snapped = primaryTrain?.brokenCouplerCount ?? 0;
-    const speed = primaryTrain?.leadCar.speedMps ?? 0;
+    const primary = stageManager.activePrimaryTrain;
+    const derailed = primary?.derailedCarCount ?? 0;
+    const speed = primary?.leadCar.speedMps ?? 0;
+    const stats = stageManager.destructionStats;
+    const switches = stageManager.activeTrackGraph?.getSwitches() ?? [];
+    const firstSwitch = switches[0];
+    const firstSlot = stageManager.getHotspotSlots()[0];
+    const firstSlotKind = firstSlot ? stageManager.getHotspotKind(firstSlot.id) : 'none';
 
     statusLabel.textContent =
-      `Consist: ${selectedConsist} | v=${speed.toFixed(1)}m/s | Derailed=${derailed} | Snapped=${snapped} | ${modeLabel}`;
-    launchBtn.textContent = primaryTrain?.launched ? 'Stop (Space)' : 'Launch! (Space)';
+      `[${stageManager.stageId}] ${stageManager.consistId} | v=${speed.toFixed(1)}m/s | Derailed=${derailed} | Score=${stats.score} | ${modeLabel}`;
+    stageBtn.textContent = `Stage: ${stageManager.stageBlueprint.name} (G)`;
+    launchBtn.textContent = primary?.launched ? 'Stop (Space)' : 'Launch! (Space)';
     resetBtn.textContent = 'Reset (R)';
-    consistBtn.textContent = `Train: ${selectedConsist} (C)`;
-    throttleBtn.textContent = `Throttle: T${selectedThrottle}${selectedThrottle === 4 ? ' ROCKET' : ''} (1-4)`;
-    switchCrossBtn.textContent = `Ramp Switch: ${crossSw === 0 ? 'OVAL' : 'JUMP RAMP'} (T)`;
-    switchSidingBtn.textContent = `Siding: ${sidingSw === 0 ? 'OVAL' : 'BUFFER'} (Y)`;
+    consistBtn.textContent = `Train: ${stageManager.consistId} (C)`;
+    throttleBtn.textContent = `Throttle: T${stageManager.throttle}${stageManager.throttle === 4 ? ' ROCKET' : ''} (1-4)`;
+    switchPrimaryBtn.textContent = firstSwitch
+      ? `Switch: ${firstSwitch.activeBranchIndex === 0 ? 'MAIN' : 'BRANCH'} (T)`
+      : 'Switch (T)';
+    hotspotBtn.textContent = firstSlot
+      ? `Hotspot: ${firstSlotKind} (X)`
+      : 'Hotspot (X)';
     modeBtn.textContent = `Mode: ${modeLabel} (P)`;
     oncomingBtn.textContent = 'Oncoming Train (O)';
-    collapseBtn.textContent = spanCollapsed ? 'Span: COLLAPSED (B)' : 'Collapse Bridge (B)';
+    collapseBtn.textContent = `Collapse Bridge (${stats.collapsedBridges}) (B)`;
     lensBtn.textContent = `Tilt-Shift: ${renderRig.isTiltShiftEnabled ? 'ON' : 'OFF'} (L)`;
   };
 
   const toggleLaunch = (): void => {
-    if (!primaryTrain) return;
-    if (primaryTrain.launched) {
-      primaryTrain.stop();
+    const primary = stageManager.activePrimaryTrain;
+    if (!primary) return;
+    if (primary.launched) {
+      stageManager.stopPrimaryTrain();
     } else {
-      primaryTrain.launch(selectedThrottle);
+      stageManager.launchPrimaryTrain();
     }
     updateBadge();
   };
@@ -351,67 +186,83 @@ async function bootstrap(): Promise<void> {
   const toggleMode = (): void => {
     const next: PhysicsModeId =
       physicsWorld.mode === 'heavy_iron' ? 'cartoon_chaos' : 'heavy_iron';
-    physicsWorld.setPhysicsMode(next);
+    stageManager.setPhysicsMode(next);
+    updateBadge();
+  };
+
+  const cycleStage = async (): Promise<void> => {
+    const idx = ALL_STAGE_IDS.indexOf(stageManager.stageId);
+    const nextId = ALL_STAGE_IDS[(idx + 1) % ALL_STAGE_IDS.length];
+    await stageManager.loadStage(nextId);
     updateBadge();
   };
 
   const cycleConsist = async (): Promise<void> => {
-    const idx = ALL_TRAIN_CONSIST_IDS.indexOf(selectedConsist);
-    selectedConsist = ALL_TRAIN_CONSIST_IDS[(idx + 1) % ALL_TRAIN_CONSIST_IDS.length];
-    await resetScene(false);
+    const idx = ALL_TRAIN_CONSIST_IDS.indexOf(stageManager.consistId);
+    const nextConsist = ALL_TRAIN_CONSIST_IDS[(idx + 1) % ALL_TRAIN_CONSIST_IDS.length];
+    await stageManager.setConsist(nextConsist, false);
+    updateBadge();
   };
 
   const setThrottle = (level: ThrottleLevel): void => {
-    selectedThrottle = level;
-    primaryTrain?.setThrottle(level);
+    stageManager.setThrottle(level);
     updateBadge();
   };
 
-  const toggleCrossSwitch = (): 0 | 1 => {
-    const next = trackGraph.toggleSwitch('sw_crossover');
-    updateBadge();
-    return next;
-  };
-
-  const toggleSidingSwitch = (): 0 | 1 => {
-    const next = trackGraph.toggleSwitch('sw_siding');
+  const toggleSwitchByIndex = (index = 0): 0 | 1 => {
+    const switches = stageManager.activeTrackGraph?.getSwitches() ?? [];
+    const target = switches[index] ?? switches[0];
+    if (!target) return 0;
+    const next = stageManager.toggleSwitch(target.id);
     updateBadge();
     return next;
   };
 
-  const toggleCollapseSpan = (): void => {
-    if (spanCollapsed) {
-      trackGraph.restoreStructure('test_bridge_span');
-      spanCollapsed = false;
-    } else {
-      trackGraph.markStructureCollapsed('test_bridge_span');
-      spanCollapsed = true;
+  const cycleFirstHotspot = async (): Promise<HotspotObstacleKind> => {
+    const first = stageManager.getHotspotSlots()[0];
+    if (!first) return 'none';
+    const next = await stageManager.cycleHotspot(first.id);
+    updateBadge();
+    return next;
+  };
+
+  const collapseFirstSpan = (structureId?: string): void => {
+    const bridge = stageManager.activeBridgeSystem;
+    if (!bridge) return;
+    const targetId = structureId ?? bridge.spans[0]?.config.structureId;
+    if (targetId) {
+      bridge.collapseSpan(targetId);
+      updateBadge();
     }
-    updateBadge();
   };
 
+  stageBtn.addEventListener('click', () => {
+    void cycleStage();
+  });
   launchBtn.addEventListener('click', toggleLaunch);
   resetBtn.addEventListener('click', () => {
-    void resetScene(false);
+    void stageManager.resetStage(false).then(updateBadge);
   });
   consistBtn.addEventListener('click', () => {
     void cycleConsist();
   });
   throttleBtn.addEventListener('click', () => {
-    const next = ((selectedThrottle % 4) + 1) as ThrottleLevel;
+    const next = ((stageManager.throttle % 4) + 1) as ThrottleLevel;
     setThrottle(next);
   });
-  switchCrossBtn.addEventListener('click', () => {
-    toggleCrossSwitch();
+  switchPrimaryBtn.addEventListener('click', () => {
+    toggleSwitchByIndex(0);
   });
-  switchSidingBtn.addEventListener('click', () => {
-    toggleSidingSwitch();
+  hotspotBtn.addEventListener('click', () => {
+    void cycleFirstHotspot();
   });
   modeBtn.addEventListener('click', toggleMode);
   oncomingBtn.addEventListener('click', () => {
-    void spawnOncomingTrain();
+    void stageManager.spawnOncomingTrain().then(updateBadge);
   });
-  collapseBtn.addEventListener('click', toggleCollapseSpan);
+  collapseBtn.addEventListener('click', () => {
+    collapseFirstSpan();
+  });
   lensBtn.addEventListener('click', () => {
     renderRig.setTiltShiftEnabled(!renderRig.isTiltShiftEnabled);
     updateBadge();
@@ -419,12 +270,13 @@ async function bootstrap(): Promise<void> {
 
   badge.append(
     statusLabel,
+    stageBtn,
     launchBtn,
     resetBtn,
     consistBtn,
     throttleBtn,
-    switchCrossBtn,
-    switchSidingBtn,
+    switchPrimaryBtn,
+    hotspotBtn,
     modeBtn,
     oncomingBtn,
     collapseBtn,
@@ -436,20 +288,24 @@ async function bootstrap(): Promise<void> {
     if (e.code === 'Space') {
       e.preventDefault();
       toggleLaunch();
+    } else if (e.key === 'g' || e.key === 'G') {
+      void cycleStage();
     } else if (e.key === 'r' || e.key === 'R') {
-      void resetScene(false);
+      void stageManager.resetStage(false).then(updateBadge);
     } else if (e.key === 'p' || e.key === 'P') {
       toggleMode();
     } else if (e.key === 't' || e.key === 'T') {
-      toggleCrossSwitch();
+      toggleSwitchByIndex(0);
     } else if (e.key === 'y' || e.key === 'Y') {
-      toggleSidingSwitch();
+      toggleSwitchByIndex(1);
+    } else if (e.key === 'x' || e.key === 'X') {
+      void cycleFirstHotspot();
     } else if (e.key === 'c' || e.key === 'C') {
       void cycleConsist();
     } else if (e.key === 'o' || e.key === 'O') {
-      void spawnOncomingTrain();
+      void stageManager.spawnOncomingTrain().then(updateBadge);
     } else if (e.key === 'b' || e.key === 'B') {
-      toggleCollapseSpan();
+      collapseFirstSpan();
     } else if (e.key === 'l' || e.key === 'L') {
       renderRig.setTiltShiftEnabled(!renderRig.isTiltShiftEnabled);
       updateBadge();
@@ -464,64 +320,105 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  await resetScene(false);
+  await stageManager.loadStage('canyon_bridge', { applyCameraPose: true });
+  dioramaCamera.syncImmediate();
+  updateBadge();
 
   window.__GAME_DEBUG__ = {
-    getState: () => ({
-      mode: physicsWorld.mode,
-      consistId: selectedConsist,
-      throttle: selectedThrottle,
-      launched: primaryTrain?.launched ?? false,
-      spanCollapsed,
-      switches: trackGraph.getSwitches().map((s) => ({
-        id: s.id,
-        activeBranchIndex: s.activeBranchIndex,
-      })),
-      cars: (primaryTrain?.cars ?? []).map((c) => {
-        const p = c.body.translation();
-        return {
-          index: c.index,
-          assetId: c.spec.assetId,
-          state: c.state,
-          derailReason: c.derailReason,
-          segmentId: c.segmentId,
-          s: c.s,
-          speedMps: c.speedMps,
-          wheelAngleRad: c.wheelAngleRad,
-          position: [p.x, p.y, p.z],
-        };
-      }),
-      couplers: (primaryTrain?.couplers ?? []).map((cp) => ({
-        index: cp.index,
-        kind: cp.kind,
-        broken: cp.broken,
-        stretchM: cp.currentStretchM,
-        jackknifeAngleRad: cp.jackknifeAngleRad,
-      })),
-      oncomingActive: oncomingTrain !== null,
-      nanDetected: (primaryTrain?.hasAnyNaN() ?? false) || (oncomingTrain?.hasAnyNaN() ?? false),
-      totalBodies: physicsWorld.totalRigidBodyCount,
-      activeDynamicBodies: physicsWorld.activeDynamicBodyCount,
-    }),
-    launch: () => primaryTrain?.launch(selectedThrottle),
-    stop: () => primaryTrain?.stop(),
-    reset: () => resetScene(false),
+    getState: () => {
+      const primary = stageManager.activePrimaryTrain;
+      const oncoming = stageManager.activeOncomingTrain;
+      return {
+        stageId: stageManager.stageId,
+        mode: physicsWorld.mode,
+        consistId: stageManager.consistId,
+        throttle: stageManager.throttle,
+        launched: primary?.launched ?? false,
+        switches: (stageManager.activeTrackGraph?.getSwitches() ?? []).map((s) => ({
+          id: s.id,
+          activeBranchIndex: s.activeBranchIndex,
+        })),
+        hotspots: stageManager.getHotspotSlots().map((slot) => ({
+          id: slot.id,
+          label: slot.label,
+          kind: stageManager.getHotspotKind(slot.id),
+        })),
+        stats: { ...stageManager.destructionStats },
+        cars: (primary?.cars ?? []).map((c) => {
+          const p = c.body.translation();
+          return {
+            index: c.index,
+            assetId: c.spec.assetId,
+            state: c.state,
+            derailReason: c.derailReason,
+            segmentId: c.segmentId,
+            s: c.s,
+            speedMps: c.speedMps,
+            wheelAngleRad: c.wheelAngleRad,
+            position: [p.x, p.y, p.z],
+          };
+        }),
+        couplers: (primary?.couplers ?? []).map((cp) => ({
+          index: cp.index,
+          kind: cp.kind,
+          broken: cp.broken,
+          stretchM: cp.currentStretchM,
+          jackknifeAngleRad: cp.jackknifeAngleRad,
+        })),
+        oncomingActive: oncoming !== null,
+        nanDetected: (primary?.hasAnyNaN() ?? false) || (oncoming?.hasAnyNaN() ?? false),
+        totalBodies: physicsWorld.totalRigidBodyCount,
+        activeDynamicBodies: physicsWorld.activeDynamicBodyCount,
+      };
+    },
+    launch: () => {
+      stageManager.launchPrimaryTrain();
+      updateBadge();
+    },
+    stop: () => {
+      stageManager.stopPrimaryTrain();
+      updateBadge();
+    },
+    reset: async () => {
+      await stageManager.resetStage(false);
+      updateBadge();
+    },
+    setStage: async (stageId) => {
+      await stageManager.loadStage(stageId);
+      updateBadge();
+    },
     setMode: (m) => {
-      physicsWorld.setPhysicsMode(m);
+      stageManager.setPhysicsMode(m);
       updateBadge();
     },
     setThrottle,
     setConsist: async (id) => {
-      selectedConsist = id;
-      await resetScene(false);
+      await stageManager.setConsist(id, false);
+      updateBadge();
     },
-    toggleSwitch: (id = 'sw_crossover') => {
-      const next = trackGraph.toggleSwitch(id);
+    toggleSwitch: (id) => {
+      const targetId = id ?? stageManager.activeTrackGraph?.getSwitches()[0]?.id;
+      if (!targetId) return 0;
+      const next = stageManager.toggleSwitch(targetId);
       updateBadge();
       return next;
     },
-    spawnOncoming: () => spawnOncomingTrain(),
-    collapseSpan: toggleCollapseSpan,
+    cycleHotspot: async (slotId) => {
+      const targetId = slotId ?? stageManager.getHotspotSlots()[0]?.id;
+      if (!targetId) return 'none';
+      const next = await stageManager.cycleHotspot(targetId);
+      updateBadge();
+      return next;
+    },
+    setHotspot: async (slotId, kind) => {
+      await stageManager.setHotspotKind(slotId, kind);
+      updateBadge();
+    },
+    spawnOncoming: async () => {
+      await stageManager.spawnOncomingTrain();
+      updateBadge();
+    },
+    collapseSpan: collapseFirstSpan,
   };
 
   window.addEventListener('resize', () => {
@@ -537,21 +434,7 @@ async function bootstrap(): Promise<void> {
     lastTimeMs = nowMs;
 
     physicsWorld.step(dt);
-    primaryTrain?.syncVisuals(dt);
-    oncomingTrain?.syncVisuals(dt);
-    trackBundle.syncWithGraph(dt);
-
-    for (const prop of dynamicProps) {
-      if (!prop.body.isValid() || !prop.body.isEnabled()) {
-        prop.visual.root.visible = false;
-        continue;
-      }
-      const p = prop.body.translation();
-      const r = prop.body.rotation();
-      prop.visual.root.visible = true;
-      prop.visual.root.position.set(p.x, p.y, p.z);
-      prop.visual.root.quaternion.set(r.x, r.y, r.z, r.w);
-    }
+    stageManager.syncVisuals(dt);
 
     hudRefreshAccum += dt;
     if (hudRefreshAccum >= 0.12) {
