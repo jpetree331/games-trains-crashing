@@ -56,6 +56,12 @@ export interface TrackedBodyRecord {
   deactivatedOutOfBounds: boolean;
 }
 
+export interface PhysicsStepListener {
+  onBeforeStep?: (dtSeconds: number) => void;
+  onAfterStep?: (dtSeconds: number) => void;
+  onPhysicsModeChanged?: (modeId: PhysicsModeId) => void;
+}
+
 export interface PhysicsWorldOptions {
   initialMode?: PhysicsModeId;
   createTabletopFloor?: boolean;
@@ -89,6 +95,7 @@ export class PhysicsWorld {
   private readonly createTabletopFloor: boolean;
   private tabletopFloorBodyHandle: number | null = null;
   private readonly trackedBodies = new Map<number, TrackedBodyRecord>();
+  private readonly stepListeners = new Set<PhysicsStepListener>();
   private readonly onBodyOutOfBounds?: (bodyHandle: number, role: PhysicsBodyRole) => void;
   private disposed = false;
 
@@ -197,6 +204,19 @@ export class PhysicsWorld {
         body.wakeUp();
       }
     }
+
+    for (const listener of this.stepListeners) {
+      listener.onPhysicsModeChanged?.(modeId);
+    }
+  }
+
+  public addStepListener(listener: PhysicsStepListener): void {
+    this.assertNotDisposed();
+    this.stepListeners.add(listener);
+  }
+
+  public removeStepListener(listener: PhysicsStepListener): void {
+    this.stepListeners.delete(listener);
   }
 
   /**
@@ -302,6 +322,7 @@ export class PhysicsWorld {
    */
   public reset(): void {
     this.assertNotDisposed();
+    this.stepListeners.clear();
     this.trackedBodies.clear();
     this.tabletopFloorBodyHandle = null;
     this.accumulatorS = 0;
@@ -314,6 +335,7 @@ export class PhysicsWorld {
     if (this.disposed) {
       return;
     }
+    this.stepListeners.clear();
     this.trackedBodies.clear();
     this.tabletopFloorBodyHandle = null;
     this.world.free();
@@ -352,9 +374,15 @@ export class PhysicsWorld {
   }
 
   private stepSingleTick(): void {
+    for (const listener of this.stepListeners) {
+      listener.onBeforeStep?.(FIXED_TIMESTEP_S);
+    }
     this.world.step();
     this.tickCount += 1;
     this.deactivateOutOfBoundsBodies();
+    for (const listener of this.stepListeners) {
+      listener.onAfterStep?.(FIXED_TIMESTEP_S);
+    }
   }
 
   /**
