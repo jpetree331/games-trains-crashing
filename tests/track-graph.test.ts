@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { DIORAMA_BOUNDS } from '../src/core/types';
-import { createSprint2TestTrackDefinition } from '../src/tracks/Sprint2TestTrack';
+import {
+  createSprint2TestTrackDefinition,
+  getSprint2TargetPropPlacements,
+} from '../src/tracks/Sprint2TestTrack';
 import { buildTrackMeshes } from '../src/tracks/TrackMeshBuilder';
 import { TrackSplineGraph } from '../src/tracks/TrackSplineGraph';
 
@@ -175,8 +178,46 @@ describe('TrackSplineGraph & TrackMeshBuilder', () => {
     expect(tiePlatesDisposeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('maintains smooth curvature bounds across Sprint2TestTrack curves/turnouts and guards late texture callbacks after dispose', () => {
-    const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
+  it('maintains smooth curvature bounds and < 0.005 m node junction gaps across Sprint2TestTrack and guards late texture callbacks after dispose', () => {
+    const def = createSprint2TestTrackDefinition();
+    const graph = new TrackSplineGraph(def);
+
+    // Every connected segment endpoint at every node must match node position within < 0.005 m
+    for (const segSpec of def.segments) {
+      const fromNode = graph.getNode(segSpec.fromNodeId)!;
+      const toNode = graph.getNode(segSpec.toNodeId)!;
+      const compiled = graph.getSegment(segSpec.id)!;
+      const startSample = graph.sampleSegment(segSpec.id, 0);
+      const endSample = graph.sampleSegment(segSpec.id, compiled.lengthM);
+      const startGap = startSample.position.distanceTo(new THREE.Vector3(...fromNode.position));
+      const endGap = endSample.position.distanceTo(new THREE.Vector3(...toNode.position));
+      expect(startGap, `${segSpec.id} start posGap`).toBeLessThan(0.005);
+      expect(endGap, `${segSpec.id} end posGap`).toBeLessThan(0.005);
+    }
+
+    for (const node of def.nodes) {
+      const nodePos = new THREE.Vector3(...node.position);
+      const connectedEndpoints: THREE.Vector3[] = [];
+      for (const inId of graph.getIncomingSegmentsToNode(node.id)) {
+        const inSeg = graph.getSegment(inId)!;
+        connectedEndpoints.push(graph.sampleSegment(inId, inSeg.lengthM).position);
+      }
+      for (const outId of graph.getOutgoingSegmentsFromNode(node.id)) {
+        connectedEndpoints.push(graph.sampleSegment(outId, 0).position);
+      }
+      for (const ep of connectedEndpoints) {
+        expect(ep.distanceTo(nodePos), `node ${node.id} endpoint gap`).toBeLessThan(0.005);
+      }
+      for (let i = 0; i < connectedEndpoints.length; i += 1) {
+        for (let j = i + 1; j < connectedEndpoints.length; j += 1) {
+          expect(
+            connectedEndpoints[i].distanceTo(connectedEndpoints[j]),
+            `node ${node.id} pairwise posGap`,
+          ).toBeLessThan(0.005);
+        }
+      }
+    }
+
     const maxCurvature = (segId: string): number => {
       const seg = graph.getSegment(segId)!;
       let peak = 0;
@@ -190,7 +231,39 @@ describe('TrackSplineGraph & TrackMeshBuilder', () => {
     expect(maxCurvature('seg_east_bridge_curve')).toBeLessThan(0.024);
     expect(maxCurvature('seg_west_curve')).toBeLessThan(0.024);
     expect(maxCurvature('seg_crossover_ramp')).toBeLessThan(0.004);
-    expect(maxCurvature('seg_dead_end_siding')).toBeLessThan(0.0075);
+    expect(maxCurvature('seg_dead_end_siding')).toBeLessThan(0.012);
+
+    // Verify ramp landing-zone props turn north (-Z) with >= 11.6 m clearance from oval & siding >= 6.8 m
+    const placements = getSprint2TargetPropPlacements(graph);
+    expect(placements).toHaveLength(8);
+    const rampTip = graph.getNode('n_ramp_tip')!;
+    expect(rampTip.position[2]).toBeLessThan(-48);
+    const deadEnd = graph.getNode('n_dead_end')!;
+    const swSiding = graph.getNode('n_sw_siding')!;
+    expect(deadEnd.position[2] - swSiding.position[2]).toBeGreaterThanOrEqual(6.8);
+
+    const ovalSegmentIds = [
+      'seg_north_entry',
+      'seg_north_main',
+      'seg_east_bridge_curve',
+      'seg_south_east',
+      'seg_south_west',
+      'seg_west_curve',
+    ];
+    for (const p of placements.slice(0, 7)) {
+      let minOvalDist = Infinity;
+      for (const segId of ovalSegmentIds) {
+        const seg = graph.getSegment(segId)!;
+        for (let i = 0; i <= 100; i += 1) {
+          const sp = graph.sampleSegment(segId, (i / 100) * seg.lengthM).position;
+          const d = Math.hypot(p.x - sp.x, p.z - sp.z);
+          if (d < minOvalDist) minOvalDist = d;
+        }
+      }
+      expect(minOvalDist, `${p.id} (${p.x.toFixed(2)}, ${p.z.toFixed(2)})`).toBeGreaterThanOrEqual(
+        11.6,
+      );
+    }
 
     const pendingCallbacks: Array<(tex: THREE.Texture) => void> = [];
     const loadSpy = vi

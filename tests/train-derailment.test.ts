@@ -1,12 +1,66 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { AssetInstance } from '../src/assets/AssetLoader';
-import type { AssetCatalogEntry } from '../src/core/types';
+import type { AssetCatalog, AssetCatalogEntry } from '../src/core/types';
 import { PhysicsWorld, RAPIER } from '../src/physics/PhysicsWorld';
-import { createSprint2TestTrackDefinition } from '../src/tracks/Sprint2TestTrack';
+import {
+  createSprint2TestTrackDefinition,
+  getSprint2TargetPropPlacements,
+} from '../src/tracks/Sprint2TestTrack';
 import { TrackSplineGraph } from '../src/tracks/TrackSplineGraph';
 import { ArticulatedTrain } from '../src/trains/ArticulatedTrain';
 import { ALL_TRAIN_CONSIST_IDS, getTrainConsistSpec } from '../src/trains/TrainConsists';
+
+const CATALOG_BY_ID: ReadonlyMap<string, AssetCatalogEntry> = (() => {
+  const catalog = JSON.parse(
+    readFileSync(resolve(__dirname, '../public/assets/catalog.json'), 'utf-8'),
+  ) as AssetCatalog;
+  return new Map(catalog.assets.map((entry) => [entry.id, entry]));
+})();
+
+function spawnSprint2TargetPropColliders(
+  pw: PhysicsWorld,
+  graph: TrackSplineGraph,
+): Array<{ id: string; body: RAPIER.RigidBody; collider: RAPIER.Collider; x: number; z: number }> {
+  return getSprint2TargetPropPlacements(graph).map((item) => {
+    const entry = CATALOG_BY_ID.get(item.id);
+    if (!entry) {
+      throw new Error(`Missing catalog entry for '${item.id}'`);
+    }
+    const rot = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      item.rotY ?? 0,
+    );
+    const colSpec = entry.collision;
+    const colliderDescs: RAPIER.ColliderDesc[] = [];
+    if (colSpec.kind === 'cylinder' && colSpec.radius && colSpec.halfHeight) {
+      const c = colSpec.center ?? [0, colSpec.halfHeight, 0];
+      colliderDescs.push(
+        RAPIER.ColliderDesc.cylinder(colSpec.halfHeight, colSpec.radius)
+          .setTranslation(c[0], c[1], c[2])
+          .setMass(entry.massKg),
+      );
+    } else {
+      const he = colSpec.halfExtents ?? [1, 1, 1];
+      const c = colSpec.center ?? [0, he[1], 0];
+      colliderDescs.push(
+        RAPIER.ColliderDesc.cuboid(he[0], he[1], he[2])
+          .setTranslation(c[0], c[1], c[2])
+          .setMass(entry.massKg),
+      );
+    }
+    const { body, colliders } = pw.createTrackedBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(item.x, item.y, item.z)
+        .setRotation({ x: rot.x, y: rot.y, z: rot.z, w: rot.w }),
+      colliderDescs,
+      'debris',
+    );
+    return { id: item.id, body, collider: colliders[0], x: item.x, z: item.z };
+  });
+}
 
 function createMockTrainVisual(assetId: string): AssetInstance {
   const specEntry = {
@@ -449,13 +503,19 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
     pw.dispose();
   });
 
-  it('completes continuous Sprint 2 oval laps in heavy_iron at Throttles 1-2 without false curve_overspeed', async () => {
+  it('completes continuous Sprint 2 oval laps in heavy_iron at Throttles 1-2 with real target prop colliders and 0 collisions/derailments', async () => {
     const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
     const northEntryLen = graph.getSegment('seg_north_entry')!.lengthM;
 
     for (const throttle of [1, 2] as const) {
       for (const consistId of ALL_TRAIN_CONSIST_IDS) {
-        const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
+        const pw = await PhysicsWorld.create({
+          initialMode: 'heavy_iron',
+          createTabletopFloor: true,
+        });
+        const spawnedProps = spawnSprint2TargetPropColliders(pw, graph);
+        expect(spawnedProps).toHaveLength(8);
+
         const speed = getTrainConsistSpec(consistId).throttleSpeedsMps[throttle];
         const train = new ArticulatedTrain(pw, graph, {
           consistId,
@@ -466,10 +526,23 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
           launched: true,
         });
 
-        // Step enough ticks to traverse full ~450 m oval loop
-        const lapTicks = Math.ceil((480 / speed) * 60);
-        pw.stepFixed(lapTicks);
+        const carColliderHandles = new Set(train.cars.map((c) => c.collider.handle));
+        let propTrainCollisionCount = 0;
 
+        // Step enough ticks to traverse full ~450 m oval loop and verify zero train-prop contacts
+        const lapTicks = Math.ceil((480 / speed) * 60);
+        for (let tick = 0; tick < lapTicks; tick += 1) {
+          pw.stepFixed(1);
+          for (const prop of spawnedProps) {
+            pw.rawWorld.contactPairsWith(prop.collider, (other) => {
+              if (carColliderHandles.has(other.handle)) {
+                propTrainCollisionCount += 1;
+              }
+            });
+          }
+        }
+
+        expect(propTrainCollisionCount).toBe(0);
         expect(train.derailedCarCount).toBe(0);
         expect(train.cars.every((c) => c.state === 'on_rail')).toBe(true);
         expect(train.hasAnyNaN()).toBe(false);
@@ -555,7 +628,7 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
     pw.dispose();
   });
 
-  it('clamps out-of-bounds spawn s and spawns direction=-1 oncoming train on seg_north_main without velocity spikes', async () => {
+  it('clamps out-of-bounds spawn s and runs solo direction=-1 oncomingTrain at throttle 2 on seg_north_main for >= 360 ticks with 0 derailments', async () => {
     const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron' });
     const graph = new TrackSplineGraph(createSprint2TestTrackDefinition());
     const northMain = graph.getSegment('seg_north_main')!;
@@ -572,12 +645,12 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
     expect(clampedTrain.leadCar.s).toBeCloseTo(northMain.lengthM, 6);
     clampedTrain.dispose();
 
-    // 2. Cleanly spawned oncoming train on seg_north_main starts at 0 m/s and accelerates smoothly
+    // 2. Cleanly spawned oncoming train on seg_north_main at throttle 2 runs >= 360 ticks cleanly
     const oncoming = new ArticulatedTrain(pw, graph, {
       consistId: 'steam_northern',
       startSegmentId: 'seg_north_main',
       startS: Math.max(0, northMain.lengthM - 2),
-      throttle: 3,
+      throttle: 2,
       direction: -1,
       launched: true,
     });
@@ -591,8 +664,9 @@ describe('TrainConsists & ArticulatedTrain (Derailment, Couplers & Dual Modes)',
     expect(speed1).toBeLessThan(1.0);
     expect(oncoming.leadCar.state).toBe('on_rail');
 
-    pw.stepFixed(60);
+    pw.stepFixed(360);
     expect(oncoming.derailedCarCount).toBe(0);
+    expect(oncoming.cars.every((c) => c.state === 'on_rail')).toBe(true);
     expect(oncoming.hasAnyNaN()).toBe(false);
 
     oncoming.dispose();

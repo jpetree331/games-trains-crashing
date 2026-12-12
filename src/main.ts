@@ -5,7 +5,10 @@ import { PhysicsWorld, RAPIER } from './physics/PhysicsWorld';
 import { DioramaCamera } from './renderer/DioramaCamera';
 import { DioramaPlinth } from './renderer/DioramaPlinth';
 import { RenderRig } from './renderer/RenderRig';
-import { createSprint2TestTrackDefinition } from './tracks/Sprint2TestTrack';
+import {
+  createSprint2TestTrackDefinition,
+  getSprint2TargetPropPlacements,
+} from './tracks/Sprint2TestTrack';
 import { buildTrackMeshes } from './tracks/TrackMeshBuilder';
 import { TrackSplineGraph } from './tracks/TrackSplineGraph';
 import { ArticulatedTrain } from './trains/ArticulatedTrain';
@@ -190,19 +193,8 @@ async function bootstrap(): Promise<void> {
   const spawnTargetProps = async (): Promise<void> => {
     if (!assetsReady) return;
 
-    // Target cluster in jump-ramp landing zone (clear of East curve) & siding
-    const rampTipPos = trackGraph.getNode('n_ramp_tip')?.position ?? [71.8, 6.8, -41.1];
-    const deadEndPos = trackGraph.getNode('n_dead_end')?.position ?? [-48, 0.76, 56];
-    const placements: Array<{ id: string; x: number; y: number; z: number; rotY?: number }> = [
-      { id: 'prop_bowling_pin_giant', x: rampTipPos[0] + 22, y: 0, z: rampTipPos[2] + 3 },
-      { id: 'prop_bowling_pin_giant', x: rampTipPos[0] + 25, y: 0, z: rampTipPos[2] + 1.5 },
-      { id: 'prop_bowling_pin_giant', x: rampTipPos[0] + 25, y: 0, z: rampTipPos[2] + 4.5 },
-      { id: 'prop_fuel_barrel_cluster', x: rampTipPos[0] + 21, y: 0, z: rampTipPos[2] + 1 },
-      { id: 'prop_fuel_barrel_cluster', x: rampTipPos[0] + 28, y: 0, z: rampTipPos[2] + 3 },
-      { id: 'prop_shipping_container', x: rampTipPos[0] + 29, y: 0, z: rampTipPos[2] + 6, rotY: 0.4 },
-      { id: 'prop_watermelon_giant', x: rampTipPos[0] + 26, y: 0, z: rampTipPos[2] + 6 },
-      { id: 'prop_concrete_barrier', x: deadEndPos[0] - 4, y: 0, z: deadEndPos[2], rotY: 1.57 },
-    ];
+    // Target cluster in north-apron jump-ramp landing zone & siding
+    const placements = getSprint2TargetPropPlacements(trackGraph);
 
     for (const item of placements) {
       const visual = await assetLoader.instantiateAsset(item.id);
@@ -296,7 +288,7 @@ async function bootstrap(): Promise<void> {
       consistId,
       startSegmentId: 'seg_north_main',
       startS: oncomingStartS,
-      throttle: 3,
+      throttle: 2,
       direction: -1,
       launched: true,
       carVisuals: visuals?.carVisuals,

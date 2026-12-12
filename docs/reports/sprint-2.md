@@ -52,7 +52,7 @@
    - Replaced the raw 17-point semicircles on `seg_east_bridge_curve` and `seg_west_curve` with `buildEasedUturnControlPoints()` (`4 m` collinear tangent lead-in/out + `12 m` smoothstep clothoid transitions + `R = 44.8669 m` circular core, `bankAngleRad = 0.45`), eliminating Catmull-Rom endpoint curvature spikes (`maxCurvature < 0.024 m^-1`) and enabling continuous oval laps at Throttles 1–2 in `heavy_iron` across all 4 consists.
    - Replaced `seg_crossover_ramp` and `seg_dead_end_siding` with `buildSmoothTurnoutControlPoints()` (`0.5 m` straight entry + sinusoidal curvature profile `peakKappa = 0.0033 m^-1` / `bankAngleRad = 0.18` with smooth C1 sag elevation `u^2 * (1.5 - 0.5 * u)` climbing to `y = 6.8 m` on `seg_crossover_ramp`, and `peakKappa = ±0.0065 m^-1` smooth S-turn on `seg_dead_end_siding`), eliminating the `0.0705 m^-1` and `0.0479 m^-1` spikes so all 4 consists at Throttles 1–4 launch off `n_ramp_tip` (`ramp_exit` at `y >= 6.8 m`) and Throttle 2 trains reach the `seg_dead_end_siding` buffer stop (`dead_end`) without premature `curve_overspeed` or floor scraping.
    - Adjusted `TrackMeshBuilder.ts` switch blade sample lookahead from `4.0 m` to `10.0 m` so gentle high-speed turnouts display visible switch blade divergence.
-   - Updated `src/main.ts` to lengthen `seg_north_entry` (`62 m` straight) and spawn `primaryTrain` near the east end (`lengthM - 4`) so trailing cars do not sit on `seg_west_curve` at Throttle 4, and moved ramp landing-zone target props clear of `seg_east_bridge_curve`.
+   - Updated `src/main.ts` and `src/tracks/Sprint2TestTrack.ts` to lengthen `seg_north_entry` (`62 m` straight) and spawn `primaryTrain` near the east end (`lengthM - 4`); longer consists' rear car still starts inside the low-curvature clothoid exit of `seg_west_curve` (safely below `curve_overspeed` at Throttle 4), and ramp landing-zone props were later moved to the North-apron left-turn crossover ramp (`>= 11.6 m` prop clearance, `6.8 m` siding barrier clearance in Fix round 2).
 2. **Clamped spawn `s` & valid `oncomingTrain` placement (`src/trains/ArticulatedTrain.ts`, `src/main.ts`):**
    - Updated `ArticulatedTrain` constructor to initialize the spawn cursor via `sampleSegment(options.startSegmentId, options.startS)` and clamp stored `car.segmentId` / `car.s` to `sample.segmentId` / `sample.s` (including `backRes.sample.s` for trailing cars).
    - Updated `spawnOncomingTrain()` in `src/main.ts` to spawn `oncomingTrain` at `Math.max(0, (northMainSeg?.lengthM ?? 46) - 2)` strictly within `seg_north_main` bounds.
@@ -65,4 +65,27 @@
 ### Fix round verification
 - **`npm test` (`vitest run`):** **PASS** — `5 passed (5)` test files, `32 passed (32)` tests in `1.62s` (`tests/track-graph.test.ts`: 4; `tests/asset-catalog.test.ts`: 4; `tests/config-invariants.test.ts`: 6; `tests/physics-world.test.ts`: 7; `tests/train-derailment.test.ts`: 11).
 - **`npm run build` (`tsc --noEmit && vite build`):** **PASS** — zero TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-B6A1D3pr.js` (`5,104.58 kB` / `1,867.04 kB` gzip) across `37` transformed modules in `404ms`.
+- **`python tools/art/gltf_gates.py`:** **PASS** — `29/29` runtime glTF assets passed all mechanical gates.
+
+---
+
+## Fix round 2 — 2026-12-12
+
+### Must-fix items addressed
+1. **Closed south junction Z gaps, aimed crossover ramp onto North apron, and widened siding clearance (`src/tracks/Sprint2TestTrack.ts`):**
+   - Kept `n_nw = [-54, y, -45]`, `n_sw_cross = [8, y, -45]`, and `src/tracks/TrackSplineGraph.ts` completely untouched.
+   - Passed `startZ: eastEnd[2]` (instead of `45`) to both `westCurvePts` and `sidingPts` so every connected segment endpoint at every node has `posGap < 0.005 m`.
+   - Flipped `rampPts` to turn LEFT (`-Z`) onto the open north tabletop apron with `curvatureSegments: [{ lengthM: 57.5, peakKappa: -0.0034 }]` and `seg_crossover_ramp.bankAngleRad: -0.18`.
+   - Updated `sidingPts` `curvatureSegments` from `-0.0065 / +0.0065` to `-0.011 / +0.011` (`0.32g` lateral acceleration at Throttle 2), placing `n_dead_end` at `z ≈ 51.70` with `6.8 m` clearance from `seg_south_west`.
+   - Exported `getSprint2TargetPropPlacements(trackGraph)` returning the 7 north-apron ramp landing-zone props along the ramp exit tangent/normal at `(fwd, lat)` offsets `[(18, -1.5), (21, -0.5), (21, -3.0), (16, 0.0), (24, -1.5), (25, -4.0), (22, -4.0)]` (`prop_bowling_pin_giant` ×3, `prop_fuel_barrel_cluster` ×2, `prop_shipping_container`, `prop_watermelon_giant`, all `>= 11.6 m` clear of the oval) plus the siding `prop_concrete_barrier` at `(deadEndPos[0] - 4, 0, deadEndPos[2])`, `rotY: 1.57`.
+2. **Synced `src/main.ts` prop placements and stabilized `oncomingTrain` throttle (`src/main.ts`):**
+   - Imported and called `getSprint2TargetPropPlacements(trackGraph)` inside `spawnTargetProps()`.
+   - Changed `spawnOncomingTrain()` from `throttle: 3` to `throttle: 2` so solo `oncomingTrain` runs `>= 360` ticks cleanly without `curve_overspeed` self-derailment.
+3. **Expanded track-junction, prop-clearance, and Rapier collision/throttle integration tests (`tests/track-graph.test.ts`, `tests/train-derailment.test.ts`):**
+   - In `tests/track-graph.test.ts`, added assertions that every connected segment endpoint at every node in `createSprint2TestTrackDefinition()` has `posGap < 0.005 m`, updated `seg_dead_end_siding` max curvature bound to `< 0.012` while keeping `seg_crossover_ramp < 0.004`, and verified `>= 11.6 m` oval clearance for the 7 landing-zone props and `>= 6.8 m` siding clearance.
+   - In `tests/train-derailment.test.ts`, spawned the real `getSprint2TargetPropPlacements(trackGraph)` Rapier colliders from `public/assets/catalog.json` and verified all 4 consists (including `bullet_express`) complete full oval laps at Throttles 1 & 2 with `0` train-prop Rapier contact pairs and `0` derailments; verified all 4 consists across Throttles 1–4 launch via `ramp_exit` (`y >= 6.8 m`) on `sw_crossover = 1`; and verified solo `oncomingTrain` (`throttle: 2` on `seg_north_main`) runs `>= 360` ticks with `0` derailments.
+
+### Fix round 2 verification
+- **`npm test` (`vitest run`):** **PASS** — `5 passed (5)` test files, `32 passed (32)` tests in `1.70s` (`tests/track-graph.test.ts`: 4; `tests/asset-catalog.test.ts`: 4; `tests/config-invariants.test.ts`: 6; `tests/physics-world.test.ts`: 7; `tests/train-derailment.test.ts`: 11).
+- **`npm run build` (`tsc --noEmit && vite build`):** **PASS** — zero TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-3gN2M-tM.js` (`5,104.85 kB` / `1,867.19 kB` gzip) across `37` transformed modules in `331ms`.
 - **`python tools/art/gltf_gates.py`:** **PASS** — `29/29` runtime glTF assets passed all mechanical gates.

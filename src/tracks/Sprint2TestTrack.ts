@@ -1,6 +1,15 @@
-import type { TrackGraphDefinition } from './TrackSplineGraph';
+import * as THREE from 'three';
+import type { TrackGraphDefinition, TrackSplineGraph } from './TrackSplineGraph';
 
 export const RAIL_TOP_Y = 0.76;
+
+export interface Sprint2TargetPropPlacement {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  rotY?: number;
+}
 
 /**
  * Integrates a smooth curvature-eased 180-degree horizontal U-turn from `start`
@@ -194,7 +203,7 @@ export function createSprint2TestTrackDefinition(): TrackGraphDefinition {
 
   const westCurvePts = buildEasedUturnControlPoints({
     startX: -54,
-    startZ: 45,
+    startZ: eastEnd[2],
     y,
     startAngleRad: Math.PI,
     turnSign: 1,
@@ -213,7 +222,7 @@ export function createSprint2TestTrackDefinition(): TrackGraphDefinition {
     leadStraightM: 0.5,
     tailStraightM: 6,
     totalLengthM: 64,
-    curvatureSegments: [{ lengthM: 57.5, peakKappa: 0.0033 }],
+    curvatureSegments: [{ lengthM: 57.5, peakKappa: -0.0034 }],
     sampleStepM: 4.5,
     rampSlopeProfile: true,
   });
@@ -221,7 +230,7 @@ export function createSprint2TestTrackDefinition(): TrackGraphDefinition {
 
   const sidingPts = buildSmoothTurnoutControlPoints({
     startX: 24,
-    startZ: 45,
+    startZ: eastEnd[2],
     startY: y,
     endY: y,
     startAngleRad: Math.PI,
@@ -229,8 +238,8 @@ export function createSprint2TestTrackDefinition(): TrackGraphDefinition {
     tailStraightM: 9,
     totalLengthM: 72,
     curvatureSegments: [
-      { lengthM: 31.25, peakKappa: -0.0065 },
-      { lengthM: 31.25, peakKappa: 0.0065 },
+      { lengthM: 31.25, peakKappa: -0.011 },
+      { lengthM: 31.25, peakKappa: 0.011 },
     ],
     sampleStepM: 4.5,
     rampSlopeProfile: false,
@@ -310,7 +319,7 @@ export function createSprint2TestTrackDefinition(): TrackGraphDefinition {
         id: 'seg_crossover_ramp',
         fromNodeId: 'n_sw_cross',
         toNodeId: 'n_ramp_tip',
-        bankAngleRad: 0.18,
+        bankAngleRad: -0.18,
         isRampExit: true,
         controlPoints: rampPts,
       },
@@ -338,4 +347,57 @@ export function createSprint2TestTrackDefinition(): TrackGraphDefinition {
       },
     ],
   };
+}
+
+const RAMP_LANDING_ZONE_OFFSETS: ReadonlyArray<{
+  id: string;
+  fwd: number;
+  lat: number;
+  rotY?: number;
+}> = [
+  { id: 'prop_bowling_pin_giant', fwd: 18, lat: -1.5 },
+  { id: 'prop_bowling_pin_giant', fwd: 21, lat: -0.5 },
+  { id: 'prop_bowling_pin_giant', fwd: 21, lat: -3.0 },
+  { id: 'prop_fuel_barrel_cluster', fwd: 16, lat: 0.0 },
+  { id: 'prop_fuel_barrel_cluster', fwd: 24, lat: -1.5 },
+  { id: 'prop_shipping_container', fwd: 25, lat: -4.0, rotY: 0.4 },
+  { id: 'prop_watermelon_giant', fwd: 22, lat: -4.0 },
+];
+
+/**
+ * Computes Sprint 2 target prop placements in the north-apron jump-ramp landing zone
+ * (with >= 11.6 m clearance from the oval) plus the siding concrete barrier.
+ */
+export function getSprint2TargetPropPlacements(
+  trackGraph: TrackSplineGraph,
+): Sprint2TargetPropPlacement[] {
+  const rampSeg = trackGraph.getSegment('seg_crossover_ramp');
+  const rampEndSample = rampSeg
+    ? trackGraph.sampleSegment('seg_crossover_ramp', rampSeg.lengthM)
+    : null;
+  const rampTipPos = rampEndSample?.position ?? new THREE.Vector3(71.79, 6.8, -49.33);
+  const fwd = rampEndSample
+    ? new THREE.Vector3(rampEndSample.tangent.x, 0, rampEndSample.tangent.z).normalize()
+    : new THREE.Vector3(1, 0, 0);
+  // 2D XZ normal (-fwd.z, 0, fwd.x) points +Z so negative `lat` steps North (-Z) onto the open apron
+  const latNormal = new THREE.Vector3(-fwd.z, 0, fwd.x);
+
+  const placements: Sprint2TargetPropPlacement[] = RAMP_LANDING_ZONE_OFFSETS.map((item) => ({
+    id: item.id,
+    x: rampTipPos.x + fwd.x * item.fwd + latNormal.x * item.lat,
+    y: 0,
+    z: rampTipPos.z + fwd.z * item.fwd + latNormal.z * item.lat,
+    ...(item.rotY !== undefined ? { rotY: item.rotY } : {}),
+  }));
+
+  const deadEndPos = trackGraph.getNode('n_dead_end')?.position ?? [-47.44, RAIL_TOP_Y, 51.7];
+  placements.push({
+    id: 'prop_concrete_barrier',
+    x: deadEndPos[0] - 4,
+    y: 0,
+    z: deadEndPos[2],
+    rotY: 1.57,
+  });
+
+  return placements;
 }
