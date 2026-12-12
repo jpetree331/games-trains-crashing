@@ -1,0 +1,25 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+
+# Environment secrets (never commit real secrets)
+.env
+.env.local
+.env.*.local
+
+# Art pipeline intermediate/raw downloads & renders (generated runtime assets live in public/assets/)
+art/source/cc0_library/
+art/renders/
+art/vfx/renders/
+art/.cache/
+__pycache__/
+*.pyc
+*.blend1
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
