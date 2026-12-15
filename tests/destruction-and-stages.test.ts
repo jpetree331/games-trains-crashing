@@ -22,6 +22,28 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
 
       // Verify intact buildings & domino piers clear default cruising loop tracks by >= 3.0 m
       const graph = new TrackSplineGraph(bp.trackGraphDef);
+
+      // Verify <= 1.0 deg horizontal tangent continuity across every 1-in/1-out non-switch junction
+      const switchNodeIds = new Set((bp.trackGraphDef.switches ?? []).map((sw) => sw.nodeId));
+      for (const node of bp.trackGraphDef.nodes) {
+        if (switchNodeIds.has(node.id)) continue;
+        const incoming = graph.getIncomingSegmentsToNode(node.id);
+        const outgoing = graph.getOutgoingSegmentsFromNode(node.id);
+        if (incoming.length === 1 && outgoing.length === 1) {
+          const inSeg = graph.getSegment(incoming[0])!;
+          const inTan = graph.sampleSegment(incoming[0], inSeg.lengthM).tangent;
+          const outTan = graph.sampleSegment(outgoing[0], 0).tangent;
+          const inH = new THREE.Vector2(inTan.x, inTan.z).normalize();
+          const outH = new THREE.Vector2(outTan.x, outTan.z).normalize();
+          const deltaDeg = THREE.MathUtils.radToDeg(
+            Math.acos(THREE.MathUtils.clamp(inH.dot(outH), -1, 1)),
+          );
+          expect(
+            deltaDeg,
+            `${stageId} junction ${node.id} (${incoming[0]} -> ${outgoing[0]}) horizontal tangent delta`,
+          ).toBeLessThanOrEqual(1.0);
+        }
+      }
       const cruiseSegs = graph
         .getAllSegments()
         .filter(
@@ -89,6 +111,57 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
         expect(leadEndPos.distanceTo(entryStartPos)).toBeLessThan(0.0005);
         expect(leadSeg.lengthM + entrySeg.lengthM + southSeg.lengthM).toBeGreaterThanOrEqual(134);
       }
+    }
+  });
+
+  it('drives a full 5-car train starting inside the West Mesa tunnel (rear cars on seg_low_tunnel_lead, lead car on seg_low_entry s=20) across n_low_entry into seg_low_gorge_center at T1-T3 with 0 derailments', async () => {
+    const pw = await PhysicsWorld.create({ initialMode: 'heavy_iron', createTabletopFloor: true });
+    try {
+      const mgr = new StageManager(pw, { useVisualMeshes: false });
+      for (const throttle of [1, 2, 3] as const) {
+        await mgr.loadStage('canyon_bridge', { resetSelections: true, applyCameraPose: false });
+        await mgr.setHotspotKind('slot_canyon_river_crossing', 'none');
+        mgr.setSwitchBranch('sw_canyon_lower_pier', 0);
+
+        const tunnelTrain = new ArticulatedTrain(pw, mgr.activeTrackGraph!, {
+          consistId: 'heavy_freight',
+          startSegmentId: 'seg_low_entry',
+          startS: 20,
+          throttle,
+          direction: 1,
+          launched: true,
+        });
+        expect(tunnelTrain.cars[4].segmentId).toBe('seg_low_tunnel_lead');
+        expect(tunnelTrain.leadCar.body.translation().x).toBeLessThan(-30.75);
+
+        let reachedGorgeCenter = false;
+        for (let tick = 0; tick < 780; tick += 1) {
+          pw.stepFixed(1);
+          if (tunnelTrain.leadCar.segmentId === 'seg_low_gorge_center') {
+            reachedGorgeCenter = true;
+          }
+          if (
+            tunnelTrain.leadCar.segmentId === 'seg_low_gorge_center' &&
+            tunnelTrain.leadCar.s >= 40
+          ) {
+            break;
+          }
+        }
+
+        expect(
+          reachedGorgeCenter,
+          `T${throttle} reached seg_low_gorge_center; cars: ${tunnelTrain.cars.map((c) => `${c.index}:${c.state}:${c.derailReason}@${c.segmentId}:${c.s.toFixed(1)}`).join(', ')}`,
+        ).toBe(true);
+        expect(
+          tunnelTrain.derailedCarCount,
+          `T${throttle} derail reasons: ${tunnelTrain.cars.map((c) => c.derailReason).join(',')}`,
+        ).toBe(0);
+        assertNoTrainNaN(tunnelTrain);
+        tunnelTrain.dispose();
+      }
+      mgr.dispose();
+    } finally {
+      pw.dispose();
     }
   });
 
@@ -607,18 +680,22 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
       const gorgeRampTrain = new ArticulatedTrain(pw, mgr.activeTrackGraph!, {
         consistId: 'heavy_freight',
         startSegmentId: 'seg_low_entry',
-        startS: 10,
+        startS: 20,
         throttle: 3,
         direction: 1,
         launched: true,
       });
       let peakGorgeY = 0;
-      for (let tick = 0; tick < 360; tick += 1) {
+      for (let tick = 0; tick < 420; tick += 1) {
         pw.stepFixed(1);
         const y = gorgeRampTrain.leadCar.body.translation().y;
         if (y > peakGorgeY) peakGorgeY = y;
       }
       expect(gorgeRampTrain.leadCar.state).toBe('derailed');
+      expect(
+        gorgeRampTrain.leadCar.derailReason,
+        `gorgeRampTrain cars: ${gorgeRampTrain.cars.map((c) => `${c.index}:${c.derailReason}@${c.segmentId}:${c.s.toFixed(1)}`).join(', ')}`,
+      ).toBe('collision_impulse');
       expect(
         peakGorgeY,
         `gorgeRampTrain cars: ${gorgeRampTrain.cars.map((c) => `${c.index}:${c.derailReason}@${c.segmentId}:${c.s.toFixed(1)}`).join(', ')}`,
@@ -789,18 +866,19 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
       const visualGorgeRamp = new ArticulatedTrain(pwVisual, mgr.activeTrackGraph!, {
         consistId: 'heavy_freight',
         startSegmentId: 'seg_low_entry',
-        startS: 10,
+        startS: 20,
         throttle: 3,
         direction: 1,
         launched: true,
       });
       let peakVisualGorgeY = 0;
-      for (let tick = 0; tick < 360; tick += 1) {
+      for (let tick = 0; tick < 420; tick += 1) {
         pwVisual.stepFixed(1);
         const y = visualGorgeRamp.leadCar.body.translation().y;
         if (y > peakVisualGorgeY) peakVisualGorgeY = y;
       }
       expect(visualGorgeRamp.leadCar.state).toBe('derailed');
+      expect(visualGorgeRamp.leadCar.derailReason).toBe('collision_impulse');
       expect(peakVisualGorgeY).toBeGreaterThan(0.76 + 1.5);
       assertNoTrainNaN(visualGorgeRamp);
       visualGorgeRamp.dispose();

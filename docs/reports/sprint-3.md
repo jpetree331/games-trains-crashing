@@ -116,3 +116,28 @@
   - Result: **PASS** — `0` TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-B4uWlVAC.js` (`5,169.55 kB` / `1,882.85 kB` gzip) across `45` modules in `452ms`.
 - **`python tools/art/gltf_gates.py`:**
   - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).
+
+---
+
+## Fix round 3 — 2026-12-15
+
+### What was fixed
+1. **Tangent-continuous lower tunnel junction (`src/stages/CanyonBridgeStage.ts`):**
+   - Replaced `lowerEntryPts` with the `0.000°` tangent-continuous curve (`startX: -52.1411, startZ: 76.0, startY: lowY, endY: lowY, startAngleRad: 0, totalTurnAngleRad: -Math.PI * 0.5, leadStraightM: 4, tailStraightM: 4, clothoidM: 8, nominalRadiusM: 48.0, sampleStepM: 4.5`), landing at `n_low_s` (`[lowerEntryEnd[0], lowY, lowerEntryEnd[2]]` ≈ `[3.8818, 0.76, 19.9753]`, preserving `lowerTrackX = 3.8818` and `0.0000 m` position gap) into `seg_low_south` (`-> [3.8818, 0.76, 14]`).
+   - Updated `n_low_tunnel_portal` to `[-106, lowY, 76.0]`, `n_low_entry` to `[-52.1411, lowY, 76.0]`, and `seg_low_tunnel_lead` control points to `[-106, lowY, 76.0] -> [-52.1411, lowY, 76.0]` (`~53.86 m` straight east at `0.00°`, keeping `openEnds: 'start'`).
+2. **Open West Mesa tunnel bore visual & concrete portal (`src/stages/CanyonBridgeStage.ts`):**
+   - Shortened West Mesa (`sign === -1`) main visual `westMesa`, `westCap`, and `westLedge` boxes (`lengthZ = 147, centerZ = -4.5`) and main West Mesa collider (`halfExtents: [35.75, 7.1, 73.5], position: [-72.25, 7.1, -4.5]`) to `z ∈ [-78, +69]`, keeping `z < 69` completely clear of the `z = 76` tunnel track.
+   - Added matching West Mesa tunnel overhang roof visual meshes (`westOverhangMesa`, `westOverhangCap`, `westOverhangLedge`) and collider (`halfExtents: [35.75, 3.87, 5.5], position: [-72.25, 10.37, 74.5]`, covering `y ∈ [6.5, 14.24], z ∈ [69, 80]`) plus a concrete tunnel portal frame (`lowPortalLintel` and `lowPortalPillar` meshes around `x = -30.75, z = 76`), leaving the `y < 6.5 m, z ∈ [69, 80]` tunnel bore both visually and physically open.
+3. **Junction tangent, tunnel cruise, and ramp derailment regression tests (`tests/destruction-and-stages.test.ts`):**
+   - Added `<= 1.0°` horizontal tangent angle delta assertions across every 1-in/1-out non-switch junction across all 3 stages.
+   - Added a dedicated regression test driving a full 5-car `heavy_freight` train starting inside the West Mesa tunnel (`startSegmentId: 'seg_low_entry', startS: 20`, placing `leadCar` inside the overhang behind `x = -30.75` and rear cars `cars[2..4]` on `seg_low_tunnel_lead` before `n_low_entry`) across `n_low_entry` and `seg_low_entry` into `seg_low_gorge_center` across Throttles 1–3 with `0` derailments. *(Note: because `seg_low_tunnel_lead` is `53.86 m` long while 5-car `heavy_freight` spans `71.57 m` center-to-center, spawning `leadCar` on `seg_low_tunnel_lead` at `s = 44` or `50` clamps cars 3 and 4 onto `s = 0` (`dead_end`); starting `leadCar` at `seg_low_entry, s = 20` keeps all 5 cars inside the tunnel overhang without `s = 0` overlap while driving cars 2–4 across `n_low_entry`.)*
+   - Tightened both `gorgeRampTrain` and `visualGorgeRamp` (`slot_canyon_river_crossing` `launch_ramp`, starting safely at `seg_low_entry, startS: 20` with rear cars on `seg_low_tunnel_lead` before `n_low_entry`) to assert `leadCar.derailReason === 'collision_impulse'`, proving clean `on_rail` transit past `n_low_entry` into the ramp rather than premature `'coupler_drag'`.
+   - Note on `seg_domino_ram_spur` (`domino_viaduct`) at Throttle 3: in `Heavy Iron`, `heavy_freight` (`24 m/s`) negotiates `R = 43.0 m` (`bankAngleRad = 0.465 rad`) without `curve_overspeed`, while higher-top-speed consists like `bullet_express` (`33 m/s`) exceed the `0.85 g` lateral threshold at Throttle 3.
+
+### Verification (Post-Fix Round 3)
+- **`npm test` (`vitest run`):**
+  - Result: **PASS** — `6 passed (6)` test files, `44 passed (44)` tests in `8.96s` (`tests/track-graph.test.ts`: `4 passed`; `tests/asset-catalog.test.ts`: `4 passed`; `tests/config-invariants.test.ts`: `6 passed`; `tests/physics-world.test.ts`: `7 passed`; `tests/train-derailment.test.ts`: `11 passed`; `tests/destruction-and-stages.test.ts`: `12 passed`).
+- **`npm run build` (`tsc --noEmit && vite build`):**
+  - Result: **PASS** — `0` TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-Dt-mGGi1.js` (`5,170.42 kB` / `1,883.16 kB` gzip) across `45` modules in `317ms`.
+- **`python tools/art/gltf_gates.py`:**
+  - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).

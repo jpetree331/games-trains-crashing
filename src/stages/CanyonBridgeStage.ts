@@ -67,14 +67,14 @@ function buildCanyonTrackGraph(): {
 
   // Lower riverside approach curve with wide R=48m + banking so T1-T3 cruise smoothly without curve_overspeed
   const lowerEntryPts = buildEasedTurnControlPoints({
-    startX: -24,
-    startZ: 74,
+    startX: -52.1411,
+    startZ: 76.0,
     startY: lowY,
     endY: lowY,
-    startAngleRad: -Math.PI * 0.2,
-    totalTurnAngleRad: -Math.PI * 0.3,
-    leadStraightM: 6,
-    tailStraightM: 6,
+    startAngleRad: 0,
+    totalTurnAngleRad: -Math.PI * 0.5,
+    leadStraightM: 4,
+    tailStraightM: 4,
     clothoidM: 8,
     nominalRadiusM: 48.0,
     sampleStepM: 4.5,
@@ -112,8 +112,8 @@ function buildCanyonTrackGraph(): {
       { id: 'n_up_se', position: [eastEnd[0], upY, eastEnd[2]] },
       { id: 'n_up_sw', position: [-62.5, upY, eastEnd[2]] },
       { id: 'n_up_cliff_ramp_tip', position: [...cliffRampEnd] },
-      { id: 'n_low_tunnel_portal', position: [-88, lowY, 74] },
-      { id: 'n_low_entry', position: [-24, lowY, 74] },
+      { id: 'n_low_tunnel_portal', position: [-106, lowY, 76.0] },
+      { id: 'n_low_entry', position: [-52.1411, lowY, 76.0] },
       { id: 'n_low_s', position: [lowerEntryEnd[0], lowY, lowerEntryEnd[2]] },
       { id: 'n_low_sw', position: [lowerEntryEnd[0], lowY, 14] },
       { id: 'n_low_n', position: [lowerEntryEnd[0], lowY, -72] },
@@ -190,7 +190,7 @@ function buildCanyonTrackGraph(): {
         fromNodeId: 'n_low_tunnel_portal',
         toNodeId: 'n_low_entry',
         openEnds: 'start',
-        controlPoints: buildStraightControlPoints([-88, lowY, 74], [-24, lowY, 74], 4),
+        controlPoints: buildStraightControlPoints([-106, lowY, 76.0], [-52.1411, lowY, 76.0], 4),
       },
       {
         id: 'seg_low_entry',
@@ -321,28 +321,85 @@ function buildCanyonScenery(textureBaseUrl?: string) {
   }
 
   // East & West Canyon Mesas (stepped strata rising to y = 14.24 m, leaving gorge open x in [-36, +36])
-  const mesaGeo = new THREE.BoxGeometry(72, 13.6, 156);
-  const mesaCapGeo = new THREE.BoxGeometry(72, 0.64, 156);
-  const slopeCliffGeo = new THREE.BoxGeometry(7.5, 9.2, 156);
-  geometries.push(mesaGeo, mesaCapGeo, slopeCliffGeo);
+  // East Mesa spans full z in [-78, +78]; West Mesa main body stops at z = +69 (z in [-78, +69]) with an
+  // overhang roof (y in [6.5, 14.24], z in [69, 80]) so the south lower tunnel bore is visually & physically open.
+  const eastMesaGeo = new THREE.BoxGeometry(72, 13.6, 156);
+  const eastMesaCapGeo = new THREE.BoxGeometry(72, 0.64, 156);
+  const eastSlopeCliffGeo = new THREE.BoxGeometry(7.5, 9.2, 156);
+  const westMesaGeo = new THREE.BoxGeometry(72, 13.6, 147);
+  const westMesaCapGeo = new THREE.BoxGeometry(72, 0.64, 147);
+  const westSlopeCliffGeo = new THREE.BoxGeometry(7.5, 9.2, 147);
+  const westOverhangMesaGeo = new THREE.BoxGeometry(72, 7.1, 11);
+  const westOverhangCapGeo = new THREE.BoxGeometry(72, 0.64, 11);
+  const westOverhangLedgeGeo = new THREE.BoxGeometry(7.5, 2.7, 11);
+  geometries.push(
+    eastMesaGeo,
+    eastMesaCapGeo,
+    eastSlopeCliffGeo,
+    westMesaGeo,
+    westMesaCapGeo,
+    westSlopeCliffGeo,
+    westOverhangMesaGeo,
+    westOverhangCapGeo,
+    westOverhangLedgeGeo,
+  );
 
-  for (const sign of [-1, 1]) {
-    const mesa = new THREE.Mesh(mesaGeo, mesaMat);
-    mesa.position.set(sign * 72.5, 6.8, 0);
-    mesa.castShadow = true;
-    mesa.receiveShadow = true;
+  // East Mesa (sign === +1, z in [-78, +78])
+  const eastMesa = new THREE.Mesh(eastMesaGeo, mesaMat);
+  eastMesa.position.set(72.5, 6.8, 0);
+  eastMesa.castShadow = true;
+  eastMesa.receiveShadow = true;
 
-    const cap = new THREE.Mesh(mesaCapGeo, mesaCapMat);
-    cap.position.set(sign * 72.5, 13.92, 0);
-    cap.receiveShadow = true;
+  const eastCap = new THREE.Mesh(eastMesaCapGeo, mesaCapMat);
+  eastCap.position.set(72.5, 13.92, 0);
+  eastCap.receiveShadow = true;
 
-    const ledge = new THREE.Mesh(slopeCliffGeo, mesaMat);
-    ledge.position.set(sign * 34.5, 4.6, 0);
-    ledge.castShadow = true;
-    ledge.receiveShadow = true;
+  const eastLedge = new THREE.Mesh(eastSlopeCliffGeo, mesaMat);
+  eastLedge.position.set(34.5, 4.6, 0);
+  eastLedge.castShadow = true;
+  eastLedge.receiveShadow = true;
 
-    group.add(mesa, cap, ledge);
-  }
+  // West Mesa main section (sign === -1, z in [-78, +69], lengthZ = 147, centerZ = -4.5)
+  const westMesa = new THREE.Mesh(westMesaGeo, mesaMat);
+  westMesa.position.set(-72.5, 6.8, -4.5);
+  westMesa.castShadow = true;
+  westMesa.receiveShadow = true;
+
+  const westCap = new THREE.Mesh(westMesaCapGeo, mesaCapMat);
+  westCap.position.set(-72.5, 13.92, -4.5);
+  westCap.receiveShadow = true;
+
+  const westLedge = new THREE.Mesh(westSlopeCliffGeo, mesaMat);
+  westLedge.position.set(-34.5, 4.6, -4.5);
+  westLedge.castShadow = true;
+  westLedge.receiveShadow = true;
+
+  // West Mesa south tunnel overhang roof (y in [6.5, 14.24], z in [69, 80], lengthZ = 11, centerZ = 74.5)
+  const westOverhangMesa = new THREE.Mesh(westOverhangMesaGeo, mesaMat);
+  westOverhangMesa.position.set(-72.5, 10.05, 74.5);
+  westOverhangMesa.castShadow = true;
+  westOverhangMesa.receiveShadow = true;
+
+  const westOverhangCap = new THREE.Mesh(westOverhangCapGeo, mesaCapMat);
+  westOverhangCap.position.set(-72.5, 13.92, 74.5);
+  westOverhangCap.receiveShadow = true;
+
+  const westOverhangLedge = new THREE.Mesh(westOverhangLedgeGeo, mesaMat);
+  westOverhangLedge.position.set(-34.5, 7.85, 74.5);
+  westOverhangLedge.castShadow = true;
+  westOverhangLedge.receiveShadow = true;
+
+  group.add(
+    eastMesa,
+    eastCap,
+    eastLedge,
+    westMesa,
+    westCap,
+    westLedge,
+    westOverhangMesa,
+    westOverhangCap,
+    westOverhangLedge,
+  );
 
   // Canyon River water sheets flanking the central lower causeway
   const riverGeo = new THREE.PlaneGeometry(24, 156);
@@ -377,7 +434,9 @@ function buildCanyonScenery(textureBaseUrl?: string) {
   // Cliff tunnel portals at the mesa edges (x = +/-38, z = -45 and z = +49)
   const portalPillarGeo = new THREE.BoxGeometry(2.6, 6.8, 1.4);
   const portalLintGeo = new THREE.BoxGeometry(2.8, 1.6, 8.2);
-  geometries.push(portalPillarGeo, portalLintGeo);
+  const lowPortalPillarGeo = new THREE.BoxGeometry(2.6, 6.5, 1.4);
+  const lowPortalLintGeo = new THREE.BoxGeometry(2.8, 1.6, 11.2);
+  geometries.push(portalPillarGeo, portalLintGeo, lowPortalPillarGeo, lowPortalLintGeo);
   for (const pz of [-45, 49]) {
     for (const px of [-38.5, 38.5]) {
       const lintel = new THREE.Mesh(portalLintGeo, abutmentMat);
@@ -394,10 +453,25 @@ function buildCanyonScenery(textureBaseUrl?: string) {
     }
   }
 
+  // Lower West Mesa concrete tunnel portal frame around (x = -30.75, z = 76)
+  const lowPortalLintel = new THREE.Mesh(lowPortalLintGeo, abutmentMat);
+  lowPortalLintel.position.set(-30.75, 7.3, 76);
+  lowPortalLintel.castShadow = true;
+  lowPortalLintel.receiveShadow = true;
+  group.add(lowPortalLintel);
+
+  for (const sz of [-4.8, 4.8]) {
+    const lowPil = new THREE.Mesh(lowPortalPillarGeo, abutmentMat);
+    lowPil.position.set(-30.75, 3.25, 76 + sz);
+    lowPil.castShadow = true;
+    lowPil.receiveShadow = true;
+    group.add(lowPil);
+  }
+
   const colliders: StageSceneryCollider[] = [
-    // West & East mesas (West mesa leaves open south tunnel bore z in [66, 78], y < 6.5 m for seg_low_tunnel_lead)
-    { halfExtents: [35.75, 7.1, 72], position: [-72.25, 7.1, -6] },
-    { halfExtents: [35.75, 3.85, 6], position: [-72.25, 10.35, 72] },
+    // West & East mesas (West mesa leaves open south tunnel bore z in [69, 80], y < 6.5 m for seg_low_tunnel_lead)
+    { halfExtents: [35.75, 7.1, 73.5], position: [-72.25, 7.1, -4.5] },
+    { halfExtents: [35.75, 3.87, 5.5], position: [-72.25, 10.37, 74.5] },
     { halfExtents: [35.75, 7.1, 78], position: [72.25, 7.1, 0] },
     // South mesa viaduct deck & flanking piers (44 m apart, x = 0 & lower entry curve clear)
     { halfExtents: [36.5, 0.68, 2.3], position: [0, 13.55, 49] },
