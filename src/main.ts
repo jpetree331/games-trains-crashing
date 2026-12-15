@@ -1,4 +1,5 @@
 import { AssetLoader } from './assets/AssetLoader';
+import { SoundEngine, type SoundEngineStats } from './audio/SoundEngine';
 import type {
   HotspotObstacleKind,
   PhysicsModeId,
@@ -7,6 +8,7 @@ import type {
   TrainConsistId,
 } from './core/types';
 import { PhysicsWorld } from './physics/PhysicsWorld';
+import { CameraDirector, type CameraModeId } from './renderer/CameraDirector';
 import { DioramaCamera } from './renderer/DioramaCamera';
 import { DioramaPlinth } from './renderer/DioramaPlinth';
 import { RenderRig } from './renderer/RenderRig';
@@ -17,6 +19,7 @@ import {
   StageManager,
 } from './stages/StageManager';
 import { ALL_TRAIN_CONSIST_IDS } from './trains/TrainConsists';
+import { CrashVfxManager } from './vfx/CrashVfxManager';
 
 interface GameDebugApi {
   getState: () => {
@@ -25,6 +28,14 @@ interface GameDebugApi {
     consistId: TrainConsistId;
     throttle: ThrottleLevel;
     launched: boolean;
+    cameraMode: CameraModeId;
+    cameraPosition: [number, number, number];
+    bulletTime: boolean;
+    timeScale: number;
+    muted: boolean;
+    vfxAllocated: number;
+    vfxActive: number;
+    soundStats: Readonly<SoundEngineStats>;
     switches: Array<{ id: string; activeBranchIndex: 0 | 1 }>;
     hotspots: Array<{ id: string; label: string; kind: HotspotObstacleKind }>;
     stats: StageDestructionStats;
@@ -63,6 +74,10 @@ interface GameDebugApi {
   setHotspot: (slotId: string, kind: HotspotObstacleKind) => Promise<void>;
   spawnOncoming: () => Promise<void>;
   collapseSpan: (structureId?: string) => void;
+  triggerHorn: () => boolean;
+  setMuted: (muted: boolean) => void;
+  setCameraMode: (mode: CameraModeId) => void;
+  setBulletTime: (enabled: boolean) => void;
 }
 
 declare global {
@@ -87,6 +102,11 @@ async function bootstrap(): Promise<void> {
     immediate: true,
   });
 
+  const cameraDirector = new CameraDirector(dioramaCamera, {
+    initialMode: 'helicopter_orbit',
+    autoImpactSlowMoEnabled: true,
+  });
+
   const renderRig = new RenderRig({
     container,
     camera: dioramaCamera.camera,
@@ -96,6 +116,12 @@ async function bootstrap(): Promise<void> {
 
   const plinth = new DioramaPlinth({ includeCalibrationShowcase: false });
   renderRig.scene.add(plinth.root);
+
+  const vfxManager = new CrashVfxManager();
+  renderRig.scene.add(vfxManager.root);
+
+  const soundEngine = new SoundEngine();
+  soundEngine.attachGestureUnlock(window);
 
   const assetLoader = new AssetLoader({
     baseUrl: './assets/',
@@ -119,11 +145,14 @@ async function bootstrap(): Promise<void> {
     assetLoader: assetsReady ? assetLoader : null,
     textureBaseUrl: './assets/textures/',
     camera: dioramaCamera,
+    cameraDirector,
+    vfxManager,
+    soundEngine,
     useVisualMeshes: true,
   });
   renderRig.scene.add(stageManager.root);
 
-  // Sprint 3 temporary developer controls HUD (replaced by Sprint 5 KidHud)
+  // Sprint 4 temporary developer controls HUD (replaced by Sprint 5 KidHud)
   const badge = document.createElement('div');
   badge.className = 'rig-badge';
   badge.style.flexWrap = 'wrap';
@@ -135,9 +164,13 @@ async function bootstrap(): Promise<void> {
   const resetBtn = document.createElement('button');
   const consistBtn = document.createElement('button');
   const throttleBtn = document.createElement('button');
+  const hornBtn = document.createElement('button');
   const switchPrimaryBtn = document.createElement('button');
   const hotspotBtn = document.createElement('button');
   const modeBtn = document.createElement('button');
+  const cameraBtn = document.createElement('button');
+  const slowMoBtn = document.createElement('button');
+  const muteBtn = document.createElement('button');
   const oncomingBtn = document.createElement('button');
   const collapseBtn = document.createElement('button');
   const lensBtn = document.createElement('button');
@@ -154,12 +187,13 @@ async function bootstrap(): Promise<void> {
     const firstSlotKind = firstSlot ? stageManager.getHotspotKind(firstSlot.id) : 'none';
 
     statusLabel.textContent =
-      `[${stageManager.stageId}] ${stageManager.consistId} | v=${speed.toFixed(1)}m/s | Derailed=${derailed} | Score=${stats.score} | ${modeLabel}`;
+      `[${stageManager.stageId}] ${stageManager.consistId} | v=${speed.toFixed(1)}m/s | Derailed=${derailed} | Score=${stats.score} | VFX=${vfxManager.getActiveParticleCount()}/${vfxManager.getTotalAllocatedInstances()} | ${modeLabel}`;
     stageBtn.textContent = `Stage: ${stageManager.stageBlueprint.name} (G)`;
     launchBtn.textContent = primary?.launched ? 'Stop (Space)' : 'Launch! (Space)';
     resetBtn.textContent = 'Reset (R)';
     consistBtn.textContent = `Train: ${stageManager.consistId} (C)`;
     throttleBtn.textContent = `Throttle: T${stageManager.throttle}${stageManager.throttle === 4 ? ' ROCKET' : ''} (1-4)`;
+    hornBtn.textContent = 'Horn! (H)';
     switchPrimaryBtn.textContent = firstSwitch
       ? `Switch: ${firstSwitch.activeBranchIndex === 0 ? 'MAIN' : 'BRANCH'} (T)`
       : 'Switch (T)';
@@ -167,6 +201,9 @@ async function bootstrap(): Promise<void> {
       ? `Hotspot: ${firstSlotKind} (X)`
       : 'Hotspot (X)';
     modeBtn.textContent = `Mode: ${modeLabel} (P)`;
+    cameraBtn.textContent = `Cam: ${cameraDirector.getMode()} (V)`;
+    slowMoBtn.textContent = `Slow-Mo: ${cameraDirector.isBulletTimeEnabled() ? '0.25x' : '1.0x'} (F)`;
+    muteBtn.textContent = `Audio: ${soundEngine.isMuted() ? 'MUTED' : 'ON'} (M)`;
     oncomingBtn.textContent = 'Oncoming Train (O)';
     collapseBtn.textContent = `Collapse Bridge (${stats.collapsedBridges}) (B)`;
     lensBtn.textContent = `Tilt-Shift: ${renderRig.isTiltShiftEnabled ? 'ON' : 'OFF'} (L)`;
@@ -250,6 +287,9 @@ async function bootstrap(): Promise<void> {
     const next = ((stageManager.throttle % 4) + 1) as ThrottleLevel;
     setThrottle(next);
   });
+  hornBtn.addEventListener('click', () => {
+    soundEngine.triggerHorn(stageManager.consistId, physicsWorld.mode);
+  });
   switchPrimaryBtn.addEventListener('click', () => {
     toggleSwitchByIndex(0);
   });
@@ -257,6 +297,18 @@ async function bootstrap(): Promise<void> {
     void cycleFirstHotspot();
   });
   modeBtn.addEventListener('click', toggleMode);
+  cameraBtn.addEventListener('click', () => {
+    cameraDirector.cycleMode();
+    updateBadge();
+  });
+  slowMoBtn.addEventListener('click', () => {
+    cameraDirector.toggleBulletTime();
+    updateBadge();
+  });
+  muteBtn.addEventListener('click', () => {
+    soundEngine.toggleMuted();
+    updateBadge();
+  });
   oncomingBtn.addEventListener('click', () => {
     void stageManager.spawnOncomingTrain().then(updateBadge);
   });
@@ -275,9 +327,13 @@ async function bootstrap(): Promise<void> {
     resetBtn,
     consistBtn,
     throttleBtn,
+    hornBtn,
     switchPrimaryBtn,
     hotspotBtn,
     modeBtn,
+    cameraBtn,
+    slowMoBtn,
+    muteBtn,
     oncomingBtn,
     collapseBtn,
     lensBtn,
@@ -294,6 +350,17 @@ async function bootstrap(): Promise<void> {
       void stageManager.resetStage(false).then(updateBadge);
     } else if (e.key === 'p' || e.key === 'P') {
       toggleMode();
+    } else if (e.key === 'h' || e.key === 'H') {
+      soundEngine.triggerHorn(stageManager.consistId, physicsWorld.mode);
+    } else if (e.key === 'v' || e.key === 'V') {
+      cameraDirector.cycleMode();
+      updateBadge();
+    } else if (e.key === 'f' || e.key === 'F') {
+      cameraDirector.toggleBulletTime();
+      updateBadge();
+    } else if (e.key === 'm' || e.key === 'M') {
+      soundEngine.toggleMuted();
+      updateBadge();
     } else if (e.key === 't' || e.key === 'T') {
       toggleSwitchByIndex(0);
     } else if (e.key === 'y' || e.key === 'Y') {
@@ -322,18 +389,28 @@ async function bootstrap(): Promise<void> {
 
   await stageManager.loadStage('canyon_bridge', { applyCameraPose: true });
   dioramaCamera.syncImmediate();
+  cameraDirector.onStageReset(stageManager.activePrimaryTrain, stageManager.stageBlueprint.cameraPose);
   updateBadge();
 
   window.__GAME_DEBUG__ = {
     getState: () => {
       const primary = stageManager.activePrimaryTrain;
       const oncoming = stageManager.activeOncomingTrain;
+      const camPos = cameraDirector.camera.position;
       return {
         stageId: stageManager.stageId,
         mode: physicsWorld.mode,
         consistId: stageManager.consistId,
         throttle: stageManager.throttle,
         launched: primary?.launched ?? false,
+        cameraMode: cameraDirector.getMode(),
+        cameraPosition: [camPos.x, camPos.y, camPos.z],
+        bulletTime: cameraDirector.isBulletTimeEnabled(),
+        timeScale: cameraDirector.getTimeScale(),
+        muted: soundEngine.isMuted(),
+        vfxAllocated: vfxManager.getTotalAllocatedInstances(),
+        vfxActive: vfxManager.getActiveParticleCount(),
+        soundStats: soundEngine.getStats(),
         switches: (stageManager.activeTrackGraph?.getSwitches() ?? []).map((s) => ({
           id: s.id,
           activeBranchIndex: s.activeBranchIndex,
@@ -419,6 +496,19 @@ async function bootstrap(): Promise<void> {
       updateBadge();
     },
     collapseSpan: collapseFirstSpan,
+    triggerHorn: () => soundEngine.triggerHorn(stageManager.consistId, physicsWorld.mode),
+    setMuted: (muted) => {
+      soundEngine.setMuted(muted);
+      updateBadge();
+    },
+    setCameraMode: (mode) => {
+      cameraDirector.setMode(mode);
+      updateBadge();
+    },
+    setBulletTime: (enabled) => {
+      cameraDirector.setBulletTimeEnabled(enabled);
+      updateBadge();
+    },
   };
 
   window.addEventListener('resize', () => {
@@ -430,20 +520,37 @@ async function bootstrap(): Promise<void> {
 
   const animate = (nowMs: number): void => {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.1, Math.max(0, (nowMs - lastTimeMs) / 1000));
+    const realDt = Math.min(0.1, Math.max(0, (nowMs - lastTimeMs) / 1000));
     lastTimeMs = nowMs;
 
-    physicsWorld.step(dt);
-    stageManager.syncVisuals(dt);
+    const timeScale = cameraDirector.updateTimeScale(realDt);
+    const scaledDt = realDt * timeScale;
 
-    hudRefreshAccum += dt;
+    physicsWorld.step(scaledDt);
+    stageManager.syncVisuals(scaledDt);
+
+    const primary = stageManager.activePrimaryTrain;
+    const lead = primary?.leadCar;
+    soundEngine.update(realDt, {
+      launched: primary?.launched ?? false,
+      speedMps: lead?.speedMps ?? 0,
+      onRail: lead?.state === 'on_rail',
+      throttle: stageManager.throttle,
+      consistId: stageManager.consistId,
+      mode: physicsWorld.mode,
+      timeScale,
+      wheelAngleRad: lead?.wheelAngleRad ?? 0,
+    });
+
+    cameraDirector.update(realDt, scaledDt, primary);
+
+    hudRefreshAccum += realDt;
     if (hudRefreshAccum >= 0.12) {
       hudRefreshAccum = 0;
       updateBadge();
     }
 
-    dioramaCamera.update(dt);
-    renderRig.render(dt);
+    renderRig.render(realDt);
   };
 
   requestAnimationFrame(animate);

@@ -17,6 +17,31 @@ export type DerailmentReason =
   | 'dead_end'
   | 'coupler_drag';
 
+export type TrainEvent =
+  | {
+      kind: 'car_derailed';
+      consistId: TrainConsistId;
+      carIndex: number;
+      reason: DerailmentReason;
+      position: [number, number, number];
+      speedMps: number;
+    }
+  | {
+      kind: 'coupler_snapped';
+      consistId: TrainConsistId;
+      couplerIndex: number;
+      position: [number, number, number];
+    }
+  | {
+      kind: 'car_impact';
+      consistId: TrainConsistId;
+      carIndex: number;
+      position: [number, number, number];
+      deltaV: number;
+    };
+
+export type TrainEventListener = (event: TrainEvent) => void;
+
 export interface TrainCarState {
   readonly index: number;
   readonly spec: CarAssetSpec;
@@ -32,10 +57,14 @@ export interface TrainCarState {
   readonly bogieRearZ: number;
   readonly frontCouplerLocal: THREE.Vector3;
   readonly rearCouplerLocal: THREE.Vector3;
+  readonly headlightLocal: THREE.Vector3;
+  readonly exhaustLocal: THREE.Vector3;
   visual: AssetInstance | null;
   cargoVisual: AssetInstance | null;
   expectedLinvel: THREE.Vector3;
+  prevLinvel: THREE.Vector3;
   lastForwardDir: THREE.Vector3;
+  impactCooldownS: number;
   hasAppliedCartoonImpactBoost: boolean;
 }
 
@@ -129,6 +158,7 @@ export class ArticulatedTrain {
   private readonly physicsWorld: PhysicsWorld;
   private readonly trackGraph: TrackSplineGraph;
   private readonly stepListener: PhysicsStepListener;
+  private readonly eventListeners = new Set<TrainEventListener>();
   private readonly carBodyHandles = new Set<number>();
   private readonly carColliderHandles = new Set<number>();
 
@@ -163,12 +193,24 @@ export class ArticulatedTrain {
       // Read exact coupler & bogie offsets from glTF visual sockets/parts when available
       const frontCouplerSock = visual?.getSocket('socket_coupler_front');
       const rearCouplerSock = visual?.getSocket('socket_coupler_rear');
+      const headlightSock = visual?.getSocket('socket_headlight');
+      const exhaustSock = visual?.getSocket('socket_exhaust');
       const frontCouplerLocal = frontCouplerSock
         ? frontCouplerSock.position.clone()
         : new THREE.Vector3(0, spec.couplerY, spec.frontCouplerZ);
       const rearCouplerLocal = rearCouplerSock
         ? rearCouplerSock.position.clone()
         : new THREE.Vector3(0, spec.couplerY, spec.rearCouplerZ);
+      const headlightLocal = headlightSock
+        ? headlightSock.position.clone()
+        : new THREE.Vector3(
+            ...(spec.headlightOffset ?? [0, spec.halfExtents[1] * 1.45, spec.frontCouplerZ * 0.78]),
+          );
+      const exhaustLocal = exhaustSock
+        ? exhaustSock.position.clone()
+        : new THREE.Vector3(
+            ...(spec.exhaustOffset ?? [0, spec.halfExtents[1] * 1.95, 0]),
+          );
 
       const bogieFrontPart = visual?.getPart('bogie_front');
       const bogieRearPart = visual?.getPart('bogie_rear');
@@ -255,10 +297,14 @@ export class ArticulatedTrain {
         bogieRearZ,
         frontCouplerLocal,
         rearCouplerLocal,
+        headlightLocal,
+        exhaustLocal,
         visual,
         cargoVisual,
         expectedLinvel: forwardDir.clone().multiplyScalar(initialSpeed),
+        prevLinvel: forwardDir.clone().multiplyScalar(initialSpeed),
         lastForwardDir: forwardDir,
+        impactCooldownS: 0,
         hasAppliedCartoonImpactBoost: false,
       });
     }
@@ -358,6 +404,20 @@ export class ArticulatedTrain {
       if (c.broken) count += 1;
     }
     return count;
+  }
+
+  public addEventListener(listener: TrainEventListener): void {
+    this.eventListeners.add(listener);
+  }
+
+  public removeEventListener(listener: TrainEventListener): void {
+    this.eventListeners.delete(listener);
+  }
+
+  private emitTrainEvent(event: TrainEvent): void {
+    for (const listener of this.eventListeners) {
+      listener(event);
+    }
   }
 
   public launch(throttle?: ThrottleLevel): void {
@@ -471,6 +531,16 @@ export class ArticulatedTrain {
         this.rebuildCouplerJoint(coupler);
       }
     }
+
+    const pos = car.body.translation();
+    this.emitTrainEvent({
+      kind: 'car_derailed',
+      consistId: this.consist.id,
+      carIndex: car.index,
+      reason,
+      position: [pos.x, pos.y + 0.8, pos.z],
+      speedMps: speed,
+    });
   }
 
   /**
@@ -562,6 +632,7 @@ export class ArticulatedTrain {
     }
     this.disposed = true;
     this.physicsWorld.removeStepListener(this.stepListener);
+    this.eventListeners.clear();
 
     const rawWorld = this.physicsWorld.rawWorld;
     for (const coupler of this.couplers) {
@@ -609,6 +680,17 @@ export class ArticulatedTrain {
     const accelBase =
       this.consist.accelerationMps2 *
       (this.throttleLevel === 4 ? this.consist.rocketOverdriveAccelMultiplier : 1.0);
+
+    // Record pre-step velocities for impact detection and decrement impact cooldowns
+    for (const car of this.cars) {
+      if (car.impactCooldownS > 0) {
+        car.impactCooldownS = Math.max(0, car.impactCooldownS - dt);
+      }
+      if (car.body.isValid()) {
+        const v = car.body.linvel();
+        car.prevLinvel.set(v.x, v.y, v.z);
+      }
+    }
 
     // 1. Update spline-guided cars before Rapier steps
     for (const car of this.cars) {
@@ -775,6 +857,38 @@ export class ArticulatedTrain {
       }
     }
 
+    // 1b. Emit discrete car_impact events for heavy impacts (on_rail or derailed)
+    for (const car of this.cars) {
+      if (!car.body.isValid() || !car.body.isEnabled() || car.impactCooldownS > 0) {
+        continue;
+      }
+      const curV = car.body.linvel();
+      if (!isFiniteVec3(curV)) continue;
+      const stepDv = _tmpVecA
+        .set(curV.x - car.prevLinvel.x, curV.y - car.prevLinvel.y, curV.z - car.prevLinvel.z)
+        .length();
+      if (stepDv > 4.2) {
+        let hasImpactContact = false;
+        rawWorld.contactPairsWith(car.collider, (otherCollider) => {
+          if (hasImpactContact) return;
+          if (hasActiveContact(rawWorld, car.collider, otherCollider)) {
+            hasImpactContact = true;
+          }
+        });
+        if (hasImpactContact) {
+          car.impactCooldownS = 0.16;
+          const p = car.body.translation();
+          this.emitTrainEvent({
+            kind: 'car_impact',
+            consistId: this.consist.id,
+            carIndex: car.index,
+            position: [p.x, p.y + 1.4, p.z],
+            deltaV: stepDv,
+          });
+        }
+      }
+    }
+
     // 2. Coupler propagation, jackknife snapping (Heavy Iron), and 4x slinky cap (Cartoon Chaos)
     for (const coupler of this.couplers) {
       if (coupler.broken) {
@@ -841,6 +955,16 @@ export class ArticulatedTrain {
           }
           coupler.joint = null;
           coupler.broken = true;
+          this.emitTrainEvent({
+            kind: 'coupler_snapped',
+            consistId: this.consist.id,
+            couplerIndex: coupler.index,
+            position: [
+              (anchorWorldA.x + anchorWorldB.x) * 0.5,
+              (anchorWorldA.y + anchorWorldB.y) * 0.5,
+              (anchorWorldA.z + anchorWorldB.z) * 0.5,
+            ],
+          });
         }
       } else {
         // Cartoon Chaos: unbreakable elastic slinky up to 4x rest length + slingshot pull

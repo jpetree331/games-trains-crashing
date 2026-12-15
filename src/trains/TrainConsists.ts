@@ -16,6 +16,8 @@ export interface CarAssetSpec {
   wheelRadiusM: number;
   /** Optional per-wheelset radii overrides (used by 4-8-4 steam drivers vs pilot/trailing trucks). */
   wheelsetRadii?: Readonly<Record<string, number>>;
+  headlightOffset?: [number, number, number];
+  exhaustOffset?: [number, number, number];
   cargoAssetId?: string;
   explosive?: {
     blastRadiusM: number;
@@ -46,6 +48,8 @@ export const CAR_ASSET_SPECS: Readonly<Record<string, CarAssetSpec>> = {
     bogieFrontZ: 6.25,
     bogieRearZ: -6.25,
     wheelRadiusM: 0.53,
+    headlightOffset: [0, 4.36, 7.52],
+    exhaustOffset: [0, 4.68, -0.95],
   },
   loco_bullet_hsr: {
     assetId: 'loco_bullet_hsr',
@@ -59,6 +63,8 @@ export const CAR_ASSET_SPECS: Readonly<Record<string, CarAssetSpec>> = {
     bogieFrontZ: 5.65,
     bogieRearZ: -6.45,
     wheelRadiusM: 0.46,
+    headlightOffset: [0, 1.68, 9.15],
+    exhaustOffset: [0, 4.02, -2.4],
   },
   loco_steam_express: {
     assetId: 'loco_steam_express',
@@ -72,6 +78,8 @@ export const CAR_ASSET_SPECS: Readonly<Record<string, CarAssetSpec>> = {
     bogieFrontZ: 7.3,
     bogieRearZ: -6.45,
     wheelRadiusM: 0.96,
+    headlightOffset: [0, 3.36, 8.5],
+    exhaustOffset: [0, 4.72, 6.55],
     wheelsetRadii: {
       wheelset_0: 0.43,
       wheelset_1: 0.43,

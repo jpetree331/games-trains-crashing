@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AssetInstance, AssetLoader } from '../assets/AssetLoader';
+import type { SoundEngine } from '../audio/SoundEngine';
 import type {
   HotspotObstacleKind,
   HotspotSlot,
@@ -17,6 +18,7 @@ import {
 } from '../destruction/DestructionTypes';
 import { ExplosionAndCargoSystem } from '../destruction/ExplosionAndCargoSystem';
 import { MAX_ACTIVE_DYNAMIC_BODIES, PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
+import type { CameraDirector } from '../renderer/CameraDirector';
 import type { DioramaCamera } from '../renderer/DioramaCamera';
 import {
   buildTrackMeshes,
@@ -24,11 +26,18 @@ import {
   type TrackMeshBundle,
 } from '../tracks/TrackMeshBuilder';
 import { TrackSplineGraph } from '../tracks/TrackSplineGraph';
-import { ArticulatedTrain } from '../trains/ArticulatedTrain';
+import { ArticulatedTrain, type TrainEvent } from '../trains/ArticulatedTrain';
+import type { CrashVfxManager } from '../vfx/CrashVfxManager';
 import { createCanyonBridgeStageBlueprint } from './CanyonBridgeStage';
 import { createDominoViaductStageBlueprint } from './DominoViaductStage';
 import { createDowntownCrossingStageBlueprint } from './DowntownCrossingStage';
 import type { StageBlueprint, StageSceneryBuild } from './StageTypes';
+
+const _vfxPosVec = new THREE.Vector3();
+const _vfxQuat = new THREE.Quaternion();
+const _vfxFwdVec = new THREE.Vector3();
+const _vfxPosTuple: [number, number, number] = [0, 0, 0];
+const _vfxVelTuple: [number, number, number] = [0, 0, 0];
 
 export const ALL_STAGE_IDS: readonly StageId[] = [
   'canyon_bridge',
@@ -51,6 +60,9 @@ export interface StageManagerOptions {
   assetLoader?: AssetLoader | null;
   textureBaseUrl?: string;
   camera?: DioramaCamera | null;
+  cameraDirector?: CameraDirector | null;
+  vfxManager?: CrashVfxManager | null;
+  soundEngine?: SoundEngine | null;
   useVisualMeshes?: boolean;
 }
 
@@ -113,11 +125,19 @@ export class StageManager {
   private readonly assetLoader: AssetLoader | null;
   private readonly textureBaseUrl: string;
   private readonly camera: DioramaCamera | null;
+  private readonly cameraDirector: CameraDirector | null;
+  private readonly vfxManager: CrashVfxManager | null;
+  private readonly soundEngine: SoundEngine | null;
   private readonly useVisualMeshes: boolean;
 
   private readonly staticGroup = new THREE.Group();
   private readonly dynamicGroup = new THREE.Group();
   private readonly destructionListeners = new Set<DestructionEventListener>();
+  private readonly splashedBodyHandles = new Set<number>();
+  private readonly prevBodyVertVel = new Map<number, number>();
+  private exhaustAccumS = 0;
+  private grindSparkAccumS = 0;
+  private lastSteamChuffQuarter = 0;
 
   private currentStageId: StageId = 'canyon_bridge';
   private selectedConsistId: TrainConsistId = 'heavy_freight';
@@ -156,6 +176,9 @@ export class StageManager {
     this.assetLoader = options.assetLoader ?? null;
     this.textureBaseUrl = options.textureBaseUrl ?? './assets/textures/';
     this.camera = options.camera ?? null;
+    this.cameraDirector = options.cameraDirector ?? null;
+    this.vfxManager = options.vfxManager ?? null;
+    this.soundEngine = options.soundEngine ?? null;
     this.useVisualMeshes = options.useVisualMeshes ?? true;
 
     this.root.name = 'StageManagerRoot';
@@ -252,6 +275,7 @@ export class StageManager {
     }
     const next = this.trackGraph.toggleSwitch(switchId);
     this.switchStates.set(switchId, next);
+    this.soundEngine?.playSwitchClank();
     return next;
   }
 
@@ -325,6 +349,7 @@ export class StageManager {
       carVisuals: visuals?.carVisuals,
       cargoVisuals: visuals?.cargoVisuals,
     });
+    this.oncomingTrain.addEventListener((ev) => this.handleTrainEvent(ev));
     this.bridgeSystem?.registerTrain(this.oncomingTrain);
     this.buildingSystem?.registerTrain(this.oncomingTrain);
     this.explosionSystem?.registerTrain(this.oncomingTrain);
@@ -353,11 +378,15 @@ export class StageManager {
       }
     }
 
-    if ((options.applyCameraPose ?? true) && this.camera) {
-      this.camera.setPose({
-        ...this.blueprint.cameraPose,
-        immediate: false,
-      });
+    if (options.applyCameraPose ?? true) {
+      if (this.cameraDirector) {
+        this.cameraDirector.setStagePose(this.blueprint.cameraPose, false);
+      } else if (this.camera) {
+        this.camera.setPose({
+          ...this.blueprint.cameraPose,
+          immediate: false,
+        });
+      }
     }
 
     await this.resetStage(false);
@@ -372,6 +401,13 @@ export class StageManager {
     this.assertNotDisposed();
     this.teardownActiveEntities();
     this.physicsWorld.reset();
+    this.vfxManager?.reset();
+    this.soundEngine?.resetTransient();
+    this.splashedBodyHandles.clear();
+    this.prevBodyVertVel.clear();
+    this.exhaustAccumS = 0;
+    this.grindSparkAccumS = 0;
+    this.lastSteamChuffQuarter = 0;
 
     this.stats = {
       score: 0,
@@ -551,12 +587,15 @@ export class StageManager {
       cargoVisuals: trainVisuals?.cargoVisuals,
     });
     this.primaryTrain = primary;
+    primary.addEventListener((ev) => this.handleTrainEvent(ev));
     bridgeSystem.registerTrain(primary);
     buildingSystem.registerTrain(primary);
     explosionSystem.registerTrain(primary);
     if (this.useVisualMeshes) {
       this.dynamicGroup.add(primary.visualGroup);
     }
+
+    this.cameraDirector?.onStageReset(primary);
   }
 
   public syncVisuals(dtSeconds: number): void {
@@ -582,6 +621,9 @@ export class StageManager {
       prop.visual.root.position.set(p.x, p.y, p.z);
       prop.visual.root.quaternion.set(r.x, r.y, r.z, r.w);
     }
+
+    this.stepAmbientAndImpactVfx(dtSeconds);
+    this.vfxManager?.update(dtSeconds, this.cameraDirector?.camera ?? this.camera?.camera ?? null);
   }
 
   public dispose(): void {
@@ -691,6 +733,7 @@ export class StageManager {
         cargoVisuals: visuals?.cargoVisuals,
       });
       this.hotspotTrains.push(ht);
+      ht.addEventListener((ev) => this.handleTrainEvent(ev));
       this.bridgeSystem?.registerTrain(ht);
       this.buildingSystem?.registerTrain(ht);
       this.explosionSystem?.registerTrain(ht);
@@ -797,32 +840,275 @@ export class StageManager {
       this.recentEvents.shift();
     }
 
+    const mode = this.physicsWorld.mode;
+    const isCartoon = mode === 'cartoon_chaos';
+
     switch (ev.kind) {
       case 'bridge_collapsed':
         this.stats.collapsedBridges += 1;
         this.stats.score += 500;
+        this.vfxManager?.emitDustPlume(ev.position, 5.5, 22);
+        this.vfxManager?.emitSparks(ev.position, [0, 5, 0], 18, 1.15);
+        this.soundEngine?.playCollapse(0.95, mode);
+        this.cameraDirector?.addTrauma(0.55);
+        this.cameraDirector?.notifyActionEvent(ev.position, 3, 2.8);
         break;
       case 'pier_fractured':
         this.stats.fracturedPiers += 1;
         this.stats.score += 250;
+        this.vfxManager?.emitDustPlume(ev.position, 3.8, 16);
+        this.vfxManager?.emitSparks(ev.position, [0, 4, 0], 10, 0.9);
+        this.soundEngine?.playCollapse(0.68, mode);
+        this.cameraDirector?.addTrauma(0.35);
+        this.cameraDirector?.notifyActionEvent(ev.position, 2, 2.0);
         break;
-      case 'building_fractured':
+      case 'building_fractured': {
         this.stats.fracturedBuildings += 1;
         this.stats.score += 400;
+        this.vfxManager?.emitDustPlume(ev.position, 6.2, 24);
+        const isGlassTower = ev.buildingId.includes('glass');
+        if (isGlassTower) {
+          this.vfxManager?.emitGlassShards(ev.position, 5.5, 26);
+          this.soundEngine?.playGlassShatter(0.92);
+        } else {
+          this.soundEngine?.playCollapse(0.85, mode);
+        }
+        if (isCartoon) {
+          this.vfxManager?.emitPopStars(ev.position, 10);
+        }
+        this.cameraDirector?.addTrauma(0.5);
+        this.cameraDirector?.notifyActionEvent(ev.position, 3, 2.6);
         break;
+      }
       case 'explosion':
         this.stats.explosions += 1;
         this.stats.score += 300;
+        this.vfxManager?.emitExplosion(ev.position, ev.blastRadiusM, isCartoon);
+        this.soundEngine?.playExplosion(1.0, mode);
+        this.cameraDirector?.addTrauma(0.9);
+        this.cameraDirector?.notifyActionEvent(ev.position, 5, 3.2);
+        if (ev.sourceId.includes('tanker')) {
+          this.cameraDirector?.triggerSlowMoPulse(1.05, 0.25);
+        }
         break;
       case 'cargo_burst':
         this.stats.cargoBursts += 1;
         this.stats.score += 150 * ev.spawnedCount;
+        if (isCartoon) {
+          this.vfxManager?.emitPopStars(ev.position, 12);
+        } else {
+          this.vfxManager?.emitDustPlume(ev.position, 2.6, 10);
+        }
+        this.soundEngine?.playCargoBurst(mode);
         break;
     }
 
     for (const listener of this.destructionListeners) {
       listener(ev);
     }
+  }
+
+  private handleTrainEvent(ev: TrainEvent): void {
+    const mode = this.physicsWorld.mode;
+    const isCartoon = mode === 'cartoon_chaos';
+
+    if (ev.kind === 'car_derailed') {
+      const intensity = THREE.MathUtils.clamp(Math.abs(ev.speedMps) / 26, 0.45, 1.4);
+      this.vfxManager?.emitSparks(ev.position, [0, 5, 0], 18, intensity);
+      if (isCartoon) {
+        this.vfxManager?.emitPopStars(ev.position, 9);
+      }
+      if (ev.reason === 'ramp_exit') {
+        this.soundEngine?.playAirborneLaunch(mode);
+      } else {
+        this.soundEngine?.playDerailScreech(Math.min(1, intensity), mode);
+      }
+      this.cameraDirector?.addTrauma(0.42);
+      this.cameraDirector?.notifyActionEvent(ev.position, 2, 2.1);
+      return;
+    }
+
+    if (ev.kind === 'coupler_snapped') {
+      this.vfxManager?.emitSparks(ev.position, [0, 6, 0], 20, 1.35);
+      this.soundEngine?.playCouplerSnap(mode);
+      this.cameraDirector?.addTrauma(0.24);
+      return;
+    }
+
+    if (ev.kind === 'car_impact') {
+      const intensity = THREE.MathUtils.clamp(ev.deltaV / 18, 0.35, 1.35);
+      this.vfxManager?.emitSparks(ev.position, [0, 4.5, 0], 14, intensity);
+      if (isCartoon && ev.deltaV > 7.5) {
+        this.vfxManager?.emitPopStars(ev.position, 8);
+      }
+      this.soundEngine?.playImpact(Math.min(1, intensity), mode);
+      this.cameraDirector?.addTrauma(Math.min(0.6, intensity * 0.4));
+    }
+  }
+
+  private stepAmbientAndImpactVfx(dtSeconds: number): void {
+    if ((!this.vfxManager && !this.soundEngine) || dtSeconds <= 0) {
+      return;
+    }
+    const dt = Math.min(dtSeconds, 0.1);
+    const mode = this.physicsWorld.mode;
+    const isCartoon = mode === 'cartoon_chaos';
+
+    this.exhaustAccumS += dt;
+    this.grindSparkAccumS += dt;
+    const emitExhaustTick = this.exhaustAccumS >= 0.045;
+    if (emitExhaustTick) {
+      this.exhaustAccumS = 0;
+    }
+    const emitGrindTick = this.grindSparkAccumS >= 0.055;
+    if (emitGrindTick) {
+      this.grindSparkAccumS = 0;
+    }
+
+    const trains = [this.primaryTrain, this.oncomingTrain, ...this.hotspotTrains];
+    for (const train of trains) {
+      if (!train) continue;
+      for (const car of train.cars) {
+        if (!car.body.isValid() || !car.body.isEnabled()) continue;
+        const p = car.body.translation();
+        const r = car.body.rotation();
+        const v = car.body.linvel();
+
+        // 1. Locomotive exhaust & Throttle 4 Rocket Overdrive plumes
+        if (car.spec.role === 'locomotive' && this.vfxManager) {
+          const isSteam = car.spec.assetId === 'loco_steam_express';
+          const isBullet = car.spec.assetId === 'loco_bullet_hsr';
+          _vfxQuat.set(r.x, r.y, r.z, r.w);
+
+          let steamPulse = false;
+          if (isSteam && train.launched && Math.abs(car.speedMps) > 0.8) {
+            const quarter = Math.floor(Math.abs(car.wheelAngleRad) / (Math.PI * 0.5));
+            if (quarter !== this.lastSteamChuffQuarter) {
+              this.lastSteamChuffQuarter = quarter;
+              steamPulse = true;
+            }
+          }
+
+          if (
+            (emitExhaustTick && (train.launched || !isBullet)) ||
+            steamPulse
+          ) {
+            _vfxPosVec.copy(car.exhaustLocal).applyQuaternion(_vfxQuat);
+            _vfxPosTuple[0] = p.x + _vfxPosVec.x;
+            _vfxPosTuple[1] = p.y + _vfxPosVec.y;
+            _vfxPosTuple[2] = p.z + _vfxPosVec.z;
+            _vfxVelTuple[0] = v.x;
+            _vfxVelTuple[1] = v.y;
+            _vfxVelTuple[2] = v.z;
+            if (!isBullet || train.throttle === 4) {
+              this.vfxManager.emitExhaust(
+                _vfxPosTuple,
+                _vfxVelTuple,
+                isSteam ? 'steam' : 'diesel',
+                steamPulse ? 3 : train.launched ? 2 : 1,
+              );
+            }
+          }
+
+          if (emitExhaustTick && train.launched && train.throttle === 4) {
+            _vfxFwdVec.set(0, 0, -1).applyQuaternion(_vfxQuat);
+            _vfxPosVec.set(0, 2.2, car.rearCouplerLocal.z - 0.6).applyQuaternion(_vfxQuat);
+            _vfxPosTuple[0] = p.x + _vfxPosVec.x;
+            _vfxPosTuple[1] = p.y + _vfxPosVec.y;
+            _vfxPosTuple[2] = p.z + _vfxPosVec.z;
+            _vfxVelTuple[0] = _vfxFwdVec.x;
+            _vfxVelTuple[1] = _vfxFwdVec.y;
+            _vfxVelTuple[2] = _vfxFwdVec.z;
+            this.vfxManager.emitRocketPlume(_vfxPosTuple, _vfxVelTuple, 3);
+          }
+        }
+
+        // 2. Derailed rail/ground grinding sparks
+        if (emitGrindTick && car.state === 'derailed' && p.y < 2.8) {
+          const speedSq = v.x * v.x + v.z * v.z;
+          if (speedSq > 14.0 && this.vfxManager) {
+            _vfxPosTuple[0] = p.x;
+            _vfxPosTuple[1] = Math.max(0.25, p.y + 0.35);
+            _vfxPosTuple[2] = p.z;
+            _vfxVelTuple[0] = -v.x * 0.25;
+            _vfxVelTuple[1] = 4.2;
+            _vfxVelTuple[2] = -v.z * 0.25;
+            this.vfxManager.emitSparks(_vfxPosTuple, _vfxVelTuple, 4, 0.85);
+          }
+        }
+
+        // 3. Canyon river splash & Cartoon Chaos bounce pop stars
+        this.checkBodyWaterAndBounce(car.body.handle, p.x, p.y, p.z, v.y, 1.35, isCartoon);
+      }
+    }
+
+    // Check dynamic bridge spans/piers and cargo props for canyon river splashes / cartoon bounces
+    if (this.bridgeSystem) {
+      for (const span of this.bridgeSystem.spans) {
+        if (!span.collapsed || !span.body.isValid() || !span.body.isEnabled()) continue;
+        const p = span.body.translation();
+        const v = span.body.linvel();
+        this.checkBodyWaterAndBounce(span.body.handle, p.x, p.y, p.z, v.y, 1.65, isCartoon);
+      }
+      for (const pier of this.bridgeSystem.piers) {
+        if (!pier.fractured) continue;
+        for (const chunk of pier.chunks) {
+          if (!chunk.body.isValid() || !chunk.body.isEnabled()) continue;
+          const p = chunk.body.translation();
+          const v = chunk.body.linvel();
+          this.checkBodyWaterAndBounce(chunk.body.handle, p.x, p.y, p.z, v.y, 1.15, isCartoon);
+        }
+      }
+    }
+
+    if (this.explosionSystem) {
+      for (const cargo of this.explosionSystem.cargoPool) {
+        if (!cargo.body.isValid() || !cargo.body.isEnabled()) continue;
+        const p = cargo.body.translation();
+        const v = cargo.body.linvel();
+        this.checkBodyWaterAndBounce(cargo.body.handle, p.x, p.y, p.z, v.y, 0.85, isCartoon);
+      }
+    }
+  }
+
+  private checkBodyWaterAndBounce(
+    handle: number,
+    px: number,
+    py: number,
+    pz: number,
+    vy: number,
+    splashIntensity: number,
+    isCartoon: boolean,
+  ): void {
+    // Canyon river sheets cover x in [-28, -4] and [4, 28], z in [-78, 78] at y = 0.08
+    if (
+      this.currentStageId === 'canyon_bridge' &&
+      !this.splashedBodyHandles.has(handle) &&
+      py <= 1.35 &&
+      vy < -2.2 &&
+      Math.abs(pz) <= 78 &&
+      ((px >= -28 && px <= -4) || (px >= 4 && px <= 28))
+    ) {
+      this.splashedBodyHandles.add(handle);
+      _vfxPosTuple[0] = px;
+      _vfxPosTuple[1] = 0.35;
+      _vfxPosTuple[2] = pz;
+      this.vfxManager?.emitWaterSplash(_vfxPosTuple, splashIntensity, 18);
+      this.soundEngine?.playSplash(Math.min(1, splashIntensity * 0.7));
+    }
+
+    // Cartoon Chaos rubbery bounce pop-stars & boing audio
+    if (isCartoon) {
+      const prevVy = this.prevBodyVertVel.get(handle);
+      if (prevVy !== undefined && prevVy < -3.0 && vy > 2.4) {
+        _vfxPosTuple[0] = px;
+        _vfxPosTuple[1] = Math.max(0.5, py + 0.8);
+        _vfxPosTuple[2] = pz;
+        this.vfxManager?.emitPopStars(_vfxPosTuple, 7);
+        this.soundEngine?.playImpact(Math.min(1, (vy - prevVy) / 18), 'cartoon_chaos');
+      }
+    }
+    this.prevBodyVertVel.set(handle, vy);
   }
 
   private teardownActiveEntities(): void {
