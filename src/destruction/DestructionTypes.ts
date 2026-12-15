@@ -1,5 +1,31 @@
 import type * as THREE from 'three';
 import type { CollisionHullSpec, PhysicsModeId } from '../core/types';
+import type { RAPIER } from '../physics/PhysicsWorld';
+
+/**
+ * Verifies an actual narrow-phase contact between two Rapier colliders,
+ * filtering out broad-phase AABB/CCD overlap pairs that have zero contact points.
+ */
+export function hasActiveContact(
+  rawWorld: RAPIER.World,
+  colA: RAPIER.Collider,
+  colB: RAPIER.Collider,
+): boolean {
+  let active = false;
+  rawWorld.contactPair(colA, colB, (manifold) => {
+    if (manifold.numSolverContacts() > 0) {
+      active = true;
+      return;
+    }
+    for (let k = 0; k < manifold.numContacts(); k += 1) {
+      if (manifold.contactDist(k) <= 0.02) {
+        active = true;
+        return;
+      }
+    }
+  });
+  return active;
+}
 
 export type DestructionEvent =
   | {

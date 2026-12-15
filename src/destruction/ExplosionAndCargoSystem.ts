@@ -11,6 +11,7 @@ import type { CollapsibleBridgeSystem } from './CollapsibleBridge';
 import type { DestructibleBuildingSystem } from './DestructibleBuilding';
 import {
   type DestructionEventListener,
+  hasActiveContact,
   STRUCTURE_CATALOG_SPECS,
 } from './DestructionTypes';
 
@@ -280,6 +281,7 @@ export class ExplosionAndCargoSystem {
             ex.body.linvel().z,
           );
           rawWorld.contactPairsWith(ex.collider, (otherCol) => {
+            if (!hasActiveContact(rawWorld, ex.collider, otherCol)) return;
             const otherParent = otherCol.parent();
             if (!otherParent) return;
             // Ignore static floor scraping unless slamming hard
@@ -294,6 +296,7 @@ export class ExplosionAndCargoSystem {
           });
         } else if (dv > ex.triggerSpeedThresholdMps) {
           rawWorld.contactPairsWith(ex.collider, (otherCol) => {
+            if (!hasActiveContact(rawWorld, ex.collider, otherCol)) return;
             const otherParent = otherCol.parent();
             if (!otherParent) return;
             const sameTrainCar = selfTrain?.cars.find((c) => c.body.handle === otherParent.handle);
@@ -306,6 +309,7 @@ export class ExplosionAndCargoSystem {
       } else {
         // Fuel barrel cluster prop: triggers on contact with any moving train car or fast debris
         rawWorld.contactPairsWith(ex.collider, (otherCol) => {
+          if (!hasActiveContact(rawWorld, ex.collider, otherCol)) return;
           const otherParent = otherCol.parent();
           if (!otherParent || !otherParent.isDynamic()) return;
           const v = otherParent.linvel();

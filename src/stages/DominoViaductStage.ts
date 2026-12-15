@@ -12,22 +12,28 @@ export const VIADUCT_LOWER_RAIL_Y = 0.76;
 export const DOMINO_PIER_HEIGHT_M = 14.0;
 export const DOMINO_PIER_SPACING_M = Number((DOMINO_PIER_HEIGHT_M * 0.62).toFixed(2)); // 8.68 m (0.62 x height)
 
-function buildDominoViaductTrackGraph(): TrackGraphDefinition {
+function buildDominoViaductTrackGraph(): {
+  trackGraphDef: TrackGraphDefinition;
+  dominoRowX: number;
+  dominoStartZ: number;
+} {
   const upY = VIADUCT_UPPER_RAIL_Y;
   const lowY = VIADUCT_LOWER_RAIL_Y;
+  const viaductZ = -48;
 
   // East curve descends smoothly from elevated viaduct (11.92 m) down to valley floor (0.76 m)
+  // R = 60.5 -> Z spans from -48 to +73 (121 m), eastEnd[0] = 46
   const eastCurvePts = buildEasedTurnControlPoints({
     startX: 32,
-    startZ: -46,
+    startZ: viaductZ,
     startY: upY,
     endY: lowY,
     startAngleRad: 0,
     totalTurnAngleRad: Math.PI,
-    leadStraightM: 12,
-    tailStraightM: 12,
+    leadStraightM: 18,
+    tailStraightM: 4,
     clothoidM: 12,
-    nominalRadiusM: 44.8669,
+    nominalRadiusM: 60.5,
     sampleStepM: 5.0,
   });
   const eastEnd = eastCurvePts[eastCurvePts.length - 1];
@@ -43,31 +49,34 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
     leadStraightM: 12,
     tailStraightM: 12,
     clothoidM: 12,
-    nominalRadiusM: 44.8669,
+    nominalRadiusM: 60.5,
     sampleStepM: 5.0,
   });
-  westCurvePts[westCurvePts.length - 1] = [-32, upY, -46];
+  westCurvePts[westCurvePts.length - 1] = [-32, upY, viaductZ];
 
-  // Lower industrial spur branching off South valley straight [-18, 0.76, +44] -> U-turns right (+X) through domino_pier_0 (-14, 0, +10)
+  // Lower industrial spur branching off South valley straight [-2, 0.76, +73] -> smooth R=43.0 m
+  // banked 90-deg curve (-Z) directly through domino_pier_0 so T1-T3 never curve_overspeed or scrape floor!
   const dominoRamPts = buildEasedTurnControlPoints({
-    startX: -18,
+    startX: -2,
     startZ: eastEnd[2],
     startY: lowY,
     endY: lowY,
     startAngleRad: Math.PI,
-    totalTurnAngleRad: Math.PI,
-    leadStraightM: 2,
-    tailStraightM: 10,
-    clothoidM: 3,
-    nominalRadiusM: 17.0,
-    sampleStepM: 3.0,
+    totalTurnAngleRad: Math.PI * 0.5,
+    leadStraightM: 0.25,
+    tailStraightM: 1.0,
+    clothoidM: 4.0,
+    nominalRadiusM: 43.0,
+    sampleStepM: 3.5,
   });
   const dominoRamEnd = dominoRamPts[dominoRamPts.length - 1];
+  const dominoRowX = Number(dominoRamEnd[0].toFixed(3));
+  const dominoStartZ = Number((dominoRamEnd[2] + 1.6).toFixed(3));
 
   // Upper viaduct jump ramp aiming South-East into the valley & domino cascade
   const upperRampPts = buildSmoothTurnoutControlPoints({
     startX: -32,
-    startZ: -46,
+    startZ: viaductZ,
     startY: upY,
     endY: upY + 2.6,
     startAngleRad: 0,
@@ -80,15 +89,15 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
   });
   const upperRampEnd = upperRampPts[upperRampPts.length - 1];
 
-  return {
+  const trackGraphDef: TrackGraphDefinition = {
     nodes: [
-      { id: 'n_v_w', position: [-32, upY, -46] },
-      { id: 'n_v_a1', position: [-16, upY, -46] },
-      { id: 'n_v_a2', position: [0, upY, -46] },
-      { id: 'n_v_a3', position: [16, upY, -46] },
-      { id: 'n_v_e', position: [32, upY, -46] },
+      { id: 'n_v_w', position: [-32, upY, viaductZ] },
+      { id: 'n_v_a1', position: [-16, upY, viaductZ] },
+      { id: 'n_v_a2', position: [0, upY, viaductZ] },
+      { id: 'n_v_a3', position: [16, upY, viaductZ] },
+      { id: 'n_v_e', position: [32, upY, viaductZ] },
       { id: 'n_v_se', position: [eastEnd[0], lowY, eastEnd[2]] },
-      { id: 'n_v_south_sw', position: [-18, lowY, eastEnd[2]] },
+      { id: 'n_v_south_sw', position: [-2, lowY, eastEnd[2]] },
       { id: 'n_v_sw', position: [-32, lowY, eastEnd[2]] },
       { id: 'n_v_domino_ram_tip', position: [...dominoRamEnd] },
       { id: 'n_v_upper_ramp_tip', position: [...upperRampEnd] },
@@ -99,28 +108,28 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
         fromNodeId: 'n_v_w',
         toNodeId: 'n_v_a1',
         supportingStructureId: 'viaduct_arch_0',
-        controlPoints: buildStraightControlPoints([-32, upY, -46], [-16, upY, -46], 3),
+        controlPoints: buildStraightControlPoints([-32, upY, viaductZ], [-16, upY, viaductZ], 3),
       },
       {
         id: 'seg_viaduct_arch_1',
         fromNodeId: 'n_v_a1',
         toNodeId: 'n_v_a2',
         supportingStructureId: 'viaduct_arch_1',
-        controlPoints: buildStraightControlPoints([-16, upY, -46], [0, upY, -46], 3),
+        controlPoints: buildStraightControlPoints([-16, upY, viaductZ], [0, upY, viaductZ], 3),
       },
       {
         id: 'seg_viaduct_arch_2',
         fromNodeId: 'n_v_a2',
         toNodeId: 'n_v_a3',
         supportingStructureId: 'viaduct_arch_2',
-        controlPoints: buildStraightControlPoints([0, upY, -46], [16, upY, -46], 3),
+        controlPoints: buildStraightControlPoints([0, upY, viaductZ], [16, upY, viaductZ], 3),
       },
       {
         id: 'seg_viaduct_arch_3',
         fromNodeId: 'n_v_a3',
         toNodeId: 'n_v_e',
         supportingStructureId: 'viaduct_arch_3',
-        controlPoints: buildStraightControlPoints([16, upY, -46], [32, upY, -46], 3),
+        controlPoints: buildStraightControlPoints([16, upY, viaductZ], [32, upY, viaductZ], 3),
       },
       {
         id: 'seg_viaduct_east_curve',
@@ -135,7 +144,7 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
         toNodeId: 'n_v_south_sw',
         controlPoints: buildStraightControlPoints(
           [eastEnd[0], lowY, eastEnd[2]],
-          [-18, lowY, eastEnd[2]],
+          [-2, lowY, eastEnd[2]],
           4,
         ),
       },
@@ -144,7 +153,7 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
         fromNodeId: 'n_v_south_sw',
         toNodeId: 'n_v_sw',
         controlPoints: buildStraightControlPoints(
-          [-18, lowY, eastEnd[2]],
+          [-2, lowY, eastEnd[2]],
           [-32, lowY, eastEnd[2]],
           3,
         ),
@@ -160,7 +169,7 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
         id: 'seg_domino_ram_spur',
         fromNodeId: 'n_v_south_sw',
         toNodeId: 'n_v_domino_ram_tip',
-        bankAngleRad: 0.45,
+        bankAngleRad: 0.465,
         controlPoints: dominoRamPts,
       },
       {
@@ -188,9 +197,11 @@ function buildDominoViaductTrackGraph(): TrackGraphDefinition {
       },
     ],
   };
+
+  return { trackGraphDef, dominoRowX, dominoStartZ };
 }
 
-function buildDominoViaductScenery() {
+function buildDominoViaductScenery(dominoRowX: number, dominoLastZ: number) {
   const group = new THREE.Group();
   group.name = 'DominoViaductScenery';
 
@@ -216,26 +227,26 @@ function buildDominoViaductScenery() {
 
   // Sloped hillside berms supporting the East/West elevated viaduct approaches
   const abutGeo = new THREE.BoxGeometry(10, 11.15, 10);
-  const depotPadGeo = new THREE.BoxGeometry(42, 0.1, 34);
-  const hazardStripeGeo = new THREE.BoxGeometry(30, 0.12, 1.2);
+  const depotPadGeo = new THREE.BoxGeometry(34, 0.1, 28);
+  const hazardStripeGeo = new THREE.BoxGeometry(1.2, 0.12, 24);
   geometries.push(abutGeo, depotPadGeo, hazardStripeGeo);
 
   for (const ax of [-37, 37]) {
     const abut = new THREE.Mesh(abutGeo, hillsideMat);
-    abut.position.set(ax, 5.57, -46);
+    abut.position.set(ax, 5.57, -48);
     abut.castShadow = true;
     abut.receiveShadow = true;
     group.add(abut);
   }
 
   const depotPad = new THREE.Mesh(depotPadGeo, depotPadMat);
-  depotPad.position.set(52, 0.05, 10);
+  depotPad.position.set(dominoRowX, 0.05, dominoLastZ - 8.0);
   depotPad.receiveShadow = true;
   group.add(depotPad);
 
-  for (const sz of [-4, 24]) {
+  for (const sx of [dominoRowX - 13, dominoRowX + 13]) {
     const stripe = new THREE.Mesh(hazardStripeGeo, hazardTrimMat);
-    stripe.position.set(52, 0.07, sz);
+    stripe.position.set(sx, 0.07, dominoLastZ - 8.0);
     group.add(stripe);
   }
 
@@ -255,35 +266,37 @@ function buildDominoViaductScenery() {
 }
 
 export function createDominoViaductStageBlueprint(): StageBlueprint {
-  const trackGraphDef = buildDominoViaductTrackGraph();
+  const { trackGraphDef, dominoRowX, dominoStartZ } = buildDominoViaductTrackGraph();
+  const viaductZ = -48;
+  const dominoLastZ = Number((dominoStartZ - 6 * DOMINO_PIER_SPACING_M).toFixed(3));
 
-  // 7 sequential domino piers spaced at 0.62 x 14.0 m = 8.68 m along z = +10 leading into fuel depot & twin towers
+  // 7 sequential domino piers spaced at 0.62 x 14.0 m = 8.68 m heading North (-Z) into fuel depot & twin towers
   const dominoPiers = Array.from({ length: 7 }, (_, i) => ({
     id: `domino_pier_${i}`,
-    position: [Number((-14 + i * DOMINO_PIER_SPACING_M).toFixed(3)), 0, 10] as [
+    position: [dominoRowX, 0, Number((dominoStartZ - i * DOMINO_PIER_SPACING_M).toFixed(3))] as [
       number,
       number,
       number,
     ],
-    rotationYRad: Math.PI * 0.5,
+    rotationYRad: 0,
     mode: 'monolith_domino' as const,
     fractureImpulseThreshold: 80_000,
-    dominoForwardDir: [1, 0, 0] as [number, number, number],
+    dominoForwardDir: [0, 0, -1] as [number, number, number],
   }));
 
   return {
     id: 'domino_viaduct',
     name: 'Domino Viaduct Valley',
     cameraPose: {
-      target: [12, 7.0, 2],
+      target: [0, 7.0, -4],
       azimuthDeg: 32,
       elevationDeg: 28,
-      distance: 118,
+      distance: 122,
     },
     trackGraphDef,
     primarySpawn: {
       segmentId: 'seg_viaduct_west_curve',
-      s: 112,
+      s: 120,
       direction: 1,
     },
     oncomingSpawn: {
@@ -298,7 +311,7 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
         {
           structureId: 'viaduct_arch_0',
           assetId: 'bridge_arch_segment',
-          position: [-24, 0, -46],
+          position: [-24, 0, viaductZ],
           rotationYRad: Math.PI * 0.5,
           supportedByPierIds: [],
           fractureImpulseThreshold: 190_000,
@@ -306,7 +319,7 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
         {
           structureId: 'viaduct_arch_1',
           assetId: 'bridge_arch_segment',
-          position: [-8, 0, -46],
+          position: [-8, 0, viaductZ],
           rotationYRad: Math.PI * 0.5,
           supportedByPierIds: [],
           fractureImpulseThreshold: 190_000,
@@ -314,7 +327,7 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
         {
           structureId: 'viaduct_arch_2',
           assetId: 'bridge_arch_segment',
-          position: [8, 0, -46],
+          position: [8, 0, viaductZ],
           rotationYRad: Math.PI * 0.5,
           supportedByPierIds: [],
           fractureImpulseThreshold: 190_000,
@@ -322,7 +335,7 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
         {
           structureId: 'viaduct_arch_3',
           assetId: 'bridge_arch_segment',
-          position: [24, 0, -46],
+          position: [24, 0, viaductZ],
           rotationYRad: Math.PI * 0.5,
           supportedByPierIds: [],
           fractureImpulseThreshold: 190_000,
@@ -333,14 +346,14 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
       {
         id: 'twin_tower_north',
         archetype: 'glass_tower',
-        position: [56, 0, 1],
+        position: [Number((dominoRowX - 9.6).toFixed(3)), 0, Number((dominoLastZ - 7.5).toFixed(3))],
         stories: 4,
         fractureImpulseThreshold: 30_000,
       },
       {
         id: 'twin_tower_south',
         archetype: 'brick_tower',
-        position: [56, 0, 19],
+        position: [Number((dominoRowX + 9.6).toFixed(3)), 0, Number((dominoLastZ - 7.5).toFixed(3))],
         stories: 4,
         fractureImpulseThreshold: 30_000,
       },
@@ -349,33 +362,38 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
       {
         id: 'depot_barrels_1',
         assetId: 'prop_fuel_barrel_cluster',
-        position: [43.5, 0, 8.2],
+        position: [Number((dominoRowX - 1.8).toFixed(3)), 0, Number((dominoLastZ - 5.5).toFixed(3))],
         rotationYRad: 0.3,
       },
       {
         id: 'depot_barrels_2',
         assetId: 'prop_fuel_barrel_cluster',
-        position: [43.5, 0, 11.8],
+        position: [Number((dominoRowX + 1.8).toFixed(3)), 0, Number((dominoLastZ - 5.5).toFixed(3))],
         rotationYRad: 1.2,
       },
       {
         id: 'depot_barrels_3',
         assetId: 'prop_fuel_barrel_cluster',
-        position: [47.5, 0, 10.0],
+        position: [dominoRowX, 0, Number((dominoLastZ - 9.0).toFixed(3))],
         rotationYRad: 0.7,
       },
       {
         id: 'depot_barrels_4',
         assetId: 'prop_fuel_barrel_cluster',
-        position: [51.0, 0, 10.0],
+        position: [dominoRowX, 0, Number((dominoLastZ - 12.0).toFixed(3))],
         rotationYRad: 2.0,
       },
     ],
     staticProps: [
-      { assetId: 'prop_signal_gantry', position: [-32, 11.16, -46], rotationYRad: Math.PI * 0.5 },
-      { assetId: 'prop_shipping_container', position: [48, 0, -4], rotationYRad: Math.PI * 0.5, withCollider: true },
-      { assetId: 'prop_pine_tree', position: [-54, 0, -18], rotationYRad: 0.5 },
-      { assetId: 'prop_pine_tree', position: [-56, 0, 26], rotationYRad: 1.4 },
+      { assetId: 'prop_signal_gantry', position: [-32, 11.16, viaductZ], rotationYRad: Math.PI * 0.5 },
+      {
+        assetId: 'prop_shipping_container',
+        position: [Number((dominoRowX - 14).toFixed(3)), 0, Number((dominoLastZ - 7.5).toFixed(3))],
+        rotationYRad: 0,
+        withCollider: true,
+      },
+      { assetId: 'prop_pine_tree', position: [-84, 0, -18], rotationYRad: 0.5 },
+      { assetId: 'prop_pine_tree', position: [-82, 0, 26], rotationYRad: 1.4 },
       { assetId: 'prop_pine_tree', position: [14, 0, -24], rotationYRad: 2.1 },
       { assetId: 'prop_pine_tree', position: [-12, 0, 26], rotationYRad: 0.9 },
     ],
@@ -383,16 +401,16 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
       {
         id: 'slot_domino_lead_pier',
         label: 'Lead Domino Pier',
-        position: [-16.8, 0, 10],
-        rotationYRad: Math.PI * 0.5,
+        position: [dominoRowX, 0, Number((dominoStartZ + 2.8).toFixed(3))],
+        rotationYRad: 0,
         allowedKinds: ['none', 'fuel_barrels', 'bowling_pins', 'domino_tower'],
         defaultKind: 'fuel_barrels',
       },
       {
         id: 'slot_domino_viaduct_top',
         label: 'Viaduct Crown',
-        position: [0, VIADUCT_UPPER_RAIL_Y - 0.15, -46],
-        rotationYRad: Math.PI * 0.5,
+        position: [0, VIADUCT_UPPER_RAIL_Y - 0.15, viaductZ],
+        rotationYRad: -Math.PI * 0.5,
         trackSegmentId: 'seg_viaduct_arch_1',
         allowedKinds: ['none', 'fuel_barrels', 'launch_ramp', 'bowling_pins', 'oncoming_train'],
         defaultKind: 'none',
@@ -402,8 +420,8 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
         label: 'Valley Straight',
         position: [
           14,
-          0,
-          trackGraphDef.nodes.find((n) => n.id === 'n_v_south_sw')?.position[2] ?? 44,
+          VIADUCT_LOWER_RAIL_Y - 0.15,
+          trackGraphDef.nodes.find((n) => n.id === 'n_v_south_sw')?.position[2] ?? 66,
         ],
         rotationYRad: Math.PI * 0.5,
         trackSegmentId: 'seg_valley_south_e',
@@ -411,6 +429,6 @@ export function createDominoViaductStageBlueprint(): StageBlueprint {
         defaultKind: 'none',
       },
     ],
-    buildScenery: buildDominoViaductScenery,
+    buildScenery: () => buildDominoViaductScenery(dominoRowX, dominoLastZ),
   };
 }

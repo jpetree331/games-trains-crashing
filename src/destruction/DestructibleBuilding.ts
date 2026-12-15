@@ -4,6 +4,7 @@ import { type PhysicsStepListener, PhysicsWorld, RAPIER } from '../physics/Physi
 import type { ArticulatedTrain } from '../trains/ArticulatedTrain';
 import {
   type DestructionEventListener,
+  hasActiveContact,
   STRUCTURE_CATALOG_SPECS,
 } from './DestructionTypes';
 
@@ -612,6 +613,7 @@ export class DestructibleBuildingSystem {
         const cPos = chunk.body.translation();
 
         rawWorld.contactPairsWith(chunk.collider, (otherCol) => {
+          if (!hasActiveContact(rawWorld, chunk.collider, otherCol)) return;
           const otherBody = otherCol.parent();
           if (!otherBody || !otherBody.isDynamic()) return;
 

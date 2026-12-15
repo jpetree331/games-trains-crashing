@@ -45,6 +45,7 @@ export interface CompiledTrackSegment {
   readonly spec: TrackSegment;
   readonly curve: THREE.CatmullRomCurve3;
   readonly lengthM: number;
+  readonly maxCurvature: number;
   readonly sampleArcLengths: Float64Array;
   readonly samplePositions: Float64Array;
   readonly sampleTangents: Float64Array;
@@ -56,15 +57,25 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const FALLBACK_RIGHT = new THREE.Vector3(1, 0, 0);
 
 /**
- * Computes smooth bank easing that tapers gently at segment ends (first/last 15%)
- * so cars entering or exiting banked curves do not experience instantaneous roll snaps.
+ * Computes smooth bank easing. For curved segments (maxCurvature > 1e-3), bank angle tracks
+ * the segment's clothoid curvature ramp so straight lead/exit sections return to 0 deg strictly
+ * before entering bridges or switches; for straight segments, tapers gently over 14% ends.
  */
-function evaluateSegmentBankAngle(spec: TrackSegment, t: number): number {
+function evaluateSegmentBankAngle(
+  spec: TrackSegment,
+  t: number,
+  curvature: number,
+  maxCurvature: number,
+): number {
   const maxBank = spec.bankAngleRad ?? 0;
   if (Math.abs(maxBank) < 1e-6) {
     return 0;
   }
-  const edge = 0.06;
+  if (maxCurvature > 1e-3) {
+    const ratio = THREE.MathUtils.clamp(curvature / maxCurvature, 0, 1);
+    return maxBank * ratio;
+  }
+  const edge = 0.14;
   if (t < edge) {
     const u = THREE.MathUtils.clamp(t / edge, 0, 1);
     return maxBank * (u * u * (3 - 2 * u));
@@ -375,7 +386,12 @@ export class TrackSplineGraph {
       alpha,
     );
     const tNorm = seg.lengthM > 0 ? clampedS / seg.lengthM : 0;
-    const bankAngleRad = evaluateSegmentBankAngle(seg.spec, tNorm);
+    const bankAngleRad = evaluateSegmentBankAngle(
+      seg.spec,
+      tNorm,
+      curvature,
+      seg.maxCurvature,
+    );
     const slopeAngleRad = Math.asin(THREE.MathUtils.clamp(tangent.y, -1, 1));
 
     const flatRight = new THREE.Vector3().crossVectors(tangent, WORLD_UP);
@@ -591,6 +607,7 @@ export class TrackSplineGraph {
     const flatRightVec = new THREE.Vector3();
     const avgStep = sampleCount > 1 ? accumLen / (sampleCount - 1) : 1;
     const spanSteps = Math.max(1, Math.round(2.0 / Math.max(0.05, avgStep)));
+    let maxCurvature = 0;
     for (let i = 0; i < sampleCount; i += 1) {
       const i0 = Math.max(0, i - spanSteps);
       const i1 = Math.min(sampleCount - 1, i + spanSteps);
@@ -611,6 +628,9 @@ export class TrackSplineGraph {
           flatRightVec.normalize();
           // Pure lateral (horizontal) curvature over bogie-scale span so vertical grades & knot wiggles never false-trigger
           sampleCurvatures[i] = Math.abs(dTan.dot(flatRightVec)) / ds;
+          if (sampleCurvatures[i] > maxCurvature) {
+            maxCurvature = sampleCurvatures[i];
+          }
         } else {
           sampleCurvatures[i] = 0;
         }
@@ -623,6 +643,7 @@ export class TrackSplineGraph {
       spec,
       curve,
       lengthM: accumLen,
+      maxCurvature,
       sampleArcLengths,
       samplePositions,
       sampleTangents,

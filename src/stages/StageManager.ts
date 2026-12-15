@@ -652,9 +652,25 @@ export class StageManager {
 
     if (kind === 'oncoming_train' && this.trackGraph) {
       const sp = this.blueprint.oncomingSpawn;
-      const seg = slot.trackSegmentId ? this.trackGraph.getSegment(slot.trackSegmentId) : null;
-      const startSegId = seg ? seg.spec.id : sp.segmentId;
-      const startS = seg ? seg.lengthM * 0.5 : sp.s;
+      let startSegId = sp.segmentId;
+      let startS = sp.s;
+      let direction: 1 | -1 = sp.direction;
+
+      if (slot.oncomingSpawnOverride) {
+        startSegId = slot.oncomingSpawnOverride.segmentId;
+        startS = slot.oncomingSpawnOverride.s;
+        direction = slot.oncomingSpawnOverride.direction;
+      } else if (slot.trackSegmentId) {
+        const seg = this.trackGraph.getSegment(slot.trackSegmentId);
+        if (seg) {
+          startSegId = seg.spec.id;
+          // Spawn heading in the opposite (-1) direction so it intercepts head-on rather than
+          // chasing in the same direction or running straight off a dead-end.
+          direction = -1;
+          startS = seg.spec.id === 'seg_valley_south_e' ? Math.min(12, seg.lengthM * 0.3) : seg.lengthM - 2;
+        }
+      }
+
       const visuals =
         this.useVisualMeshes && this.assetLoader
           ? await ArticulatedTrain.loadConsistVisuals(this.assetLoader, sp.consistId)
@@ -664,7 +680,7 @@ export class StageManager {
         startSegmentId: startSegId,
         startS,
         throttle: 2,
-        direction: sp.direction,
+        direction,
         launched: false,
         carVisuals: visuals?.carVisuals,
         cargoVisuals: visuals?.cargoVisuals,
@@ -708,15 +724,19 @@ export class StageManager {
 
     const colliderDescs: RAPIER.ColliderDesc[] = [];
     if (params.wedgeRampSlope) {
-      // Tilted ramp deck collider so approaching cars ride upward and launch airborne
+      // Tilted ramp deck collider matching prop_launch_ramp.gltf:
+      // socket_entry (y = 0.08 m) at local +Z (+3.70) -> socket_exit (y = 1.85 m) at local -Z (-3.70).
+      // +0.238 rad around +X tilts local +Z downward and local -Z upward.
       const slopeRot = new THREE.Quaternion().setFromAxisAngle(
         new THREE.Vector3(1, 0, 0),
-        -0.23,
+        0.238,
       );
       colliderDescs.push(
-        RAPIER.ColliderDesc.cuboid(1.55, 0.25, 3.7)
-          .setTranslation(0, 0.85, 0)
-          .setRotation({ x: slopeRot.x, y: slopeRot.y, z: slopeRot.z, w: slopeRot.w }),
+        RAPIER.ColliderDesc.cuboid(1.55, 0.12, 3.7)
+          .setTranslation(0, 0.88, 0)
+          .setRotation({ x: slopeRot.x, y: slopeRot.y, z: slopeRot.z, w: slopeRot.w })
+          .setFriction(0.02)
+          .setRestitution(0.05),
       );
     } else if (spec?.collision.kind === 'cylinder' && spec.collision.radius && spec.collision.halfHeight) {
       const c = spec.collision.center ?? [0, spec.collision.halfHeight, 0];

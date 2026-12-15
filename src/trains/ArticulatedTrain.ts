@@ -3,6 +3,7 @@ import type { AssetInstance, AssetLoader } from '../assets/AssetLoader';
 import type { PhysicsModeId, ThrottleLevel, TrainConsistId } from '../core/types';
 import { type PhysicsStepListener, PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import type { TrackSplineGraph } from '../tracks/TrackSplineGraph';
+import { hasActiveContact } from '../destruction/DestructionTypes';
 import { type CarAssetSpec, getTrainConsistSpec, type TrainConsistSpec } from './TrainConsists';
 
 export type TrainCarRailState = 'on_rail' | 'derailed';
@@ -755,6 +756,7 @@ export class ArticulatedTrain {
         let hasExternalContact = false;
         rawWorld.contactPairsWith(car.collider, (otherCollider) => {
           if (hasExternalContact) return;
+          if (!hasActiveContact(rawWorld, car.collider, otherCollider)) return;
           const otherParent = otherCollider.parent();
           if (!otherParent || !this.carBodyHandles.has(otherParent.handle)) {
             hasExternalContact = true;

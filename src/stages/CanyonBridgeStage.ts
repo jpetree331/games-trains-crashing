@@ -10,7 +10,10 @@ import type { StageBlueprint, StageSceneryCollider } from './StageTypes';
 export const CANYON_UPPER_RAIL_Y = 15.0;
 export const CANYON_LOWER_RAIL_Y = 0.76;
 
-function buildCanyonTrackGraph(): TrackGraphDefinition {
+function buildCanyonTrackGraph(): {
+  trackGraphDef: TrackGraphDefinition;
+  lowerTrackX: number;
+} {
   const upY = CANYON_UPPER_RAIL_Y;
   const lowY = CANYON_LOWER_RAIL_Y;
 
@@ -21,93 +24,97 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
     endY: upY,
     startAngleRad: 0,
     totalTurnAngleRad: Math.PI,
-    leadStraightM: 4,
-    tailStraightM: 4,
+    leadStraightM: 8,
+    tailStraightM: 8,
     clothoidM: 12,
-    nominalRadiusM: 44.8669,
+    nominalRadiusM: 47.0,
     sampleStepM: 5.0,
   });
   const eastEnd = eastCurvePts[eastCurvePts.length - 1];
 
   const westCurvePts = buildEasedTurnControlPoints({
-    startX: -46,
+    startX: -62.5,
     startZ: eastEnd[2],
     startY: upY,
     endY: upY,
     startAngleRad: Math.PI,
     totalTurnAngleRad: Math.PI,
-    leadStraightM: 4,
-    tailStraightM: 4,
+    leadStraightM: 5,
+    tailStraightM: 5,
     clothoidM: 12,
-    nominalRadiusM: 44.8669,
+    nominalRadiusM: 47.0,
     sampleStepM: 5.0,
   });
-  westCurvePts[westCurvePts.length - 1] = [-46, upY, -45];
+  westCurvePts[westCurvePts.length - 1] = [-62.5, upY, -45];
 
-  const cliffRampPts = buildSmoothTurnoutControlPoints({
-    startX: -46,
+  // Upper cliff jump ramp curves smoothly outward (+Z) >= 4.5 m clear of canyon_span_w truss walls (z = -45 +/- 2.54)
+  // with R=47.0m + bank=0.52 rad so T1-T3 never curve_overspeed and tailStraightM=22 keeps full train clear of span_w.
+  const cliffRampPts = buildEasedTurnControlPoints({
+    startX: -62.5,
     startZ: -45,
     startY: upY,
     endY: upY + 2.8,
     startAngleRad: 0,
-    leadStraightM: 1.0,
-    tailStraightM: 4.0,
-    totalLengthM: 28,
-    curvatureSegments: [{ lengthM: 23, peakKappa: 0.012 }],
-    sampleStepM: 3.5,
-    rampSlopeProfile: true,
+    totalTurnAngleRad: 1.45,
+    leadStraightM: 0.25,
+    tailStraightM: 20.0,
+    clothoidM: 2.5,
+    nominalRadiusM: 47.0,
+    sampleStepM: 2.0,
+    elevationProfile: 'sag_cubic',
   });
   const cliffRampEnd = cliffRampPts[cliffRampPts.length - 1];
 
-  // Lower riverside approach curve strictly inside canyon gorge (x >= -32, 4.5 m clear of West mesa -36.5)
+  // Lower riverside approach curve with wide R=48m + banking so T1-T3 cruise smoothly without curve_overspeed
   const lowerEntryPts = buildEasedTurnControlPoints({
-    startX: -32,
-    startZ: 70,
+    startX: -24,
+    startZ: 74,
     startY: lowY,
     endY: lowY,
-    startAngleRad: 0,
-    totalTurnAngleRad: -Math.PI * 0.5,
-    leadStraightM: 8,
-    tailStraightM: 10,
-    clothoidM: 6,
-    nominalRadiusM: 24.0,
+    startAngleRad: -Math.PI * 0.2,
+    totalTurnAngleRad: -Math.PI * 0.3,
+    leadStraightM: 6,
+    tailStraightM: 6,
+    clothoidM: 8,
+    nominalRadiusM: 48.0,
     sampleStepM: 4.5,
   });
   const lowerEntryEnd = lowerEntryPts[lowerEntryPts.length - 1];
+  const lowerTrackX = Number(lowerEntryEnd[0].toFixed(4));
 
-  // Lower riverside spur aiming from lower switch [x, 0.76, 6] toward pier_canyon_e at (12, 0, -45)
+  // Lower riverside spur aiming from lower switch [lowerTrackX, 0.76, 14] directly into pier_canyon_e at (12, 0, -45)
   const lowerPierRamPts = buildSmoothTurnoutControlPoints({
     startX: lowerEntryEnd[0],
-    startZ: 6,
+    startZ: 14,
     startY: lowY,
     endY: lowY,
     startAngleRad: -Math.PI * 0.5,
-    leadStraightM: 1.0,
-    tailStraightM: 7.0,
-    totalLengthM: 56,
+    leadStraightM: 2.0,
+    tailStraightM: 6.0,
+    totalLengthM: 62,
     curvatureSegments: [
-      { lengthM: 24, peakKappa: 0.024 },
-      { lengthM: 24, peakKappa: -0.024 },
+      { lengthM: 27, peakKappa: 0.018 },
+      { lengthM: 27, peakKappa: -0.008 },
     ],
     sampleStepM: 4.0,
     rampSlopeProfile: false,
   });
   const lowerPierRamEnd = lowerPierRamPts[lowerPierRamPts.length - 1];
 
-  return {
+  const trackGraphDef: TrackGraphDefinition = {
     nodes: [
-      { id: 'n_up_nw', position: [-46, upY, -45] },
+      { id: 'n_up_nw', position: [-62.5, upY, -45] },
       { id: 'n_up_bw', position: [-36, upY, -45] },
       { id: 'n_up_bcw', position: [-12, upY, -45] },
       { id: 'n_up_bce', position: [12, upY, -45] },
       { id: 'n_up_be', position: [36, upY, -45] },
       { id: 'n_up_ne', position: [46, upY, -45] },
       { id: 'n_up_se', position: [eastEnd[0], upY, eastEnd[2]] },
-      { id: 'n_up_sw', position: [-46, upY, eastEnd[2]] },
+      { id: 'n_up_sw', position: [-62.5, upY, eastEnd[2]] },
       { id: 'n_up_cliff_ramp_tip', position: [...cliffRampEnd] },
-      { id: 'n_low_entry', position: [-32, lowY, 70] },
+      { id: 'n_low_entry', position: [-24, lowY, 74] },
       { id: 'n_low_s', position: [lowerEntryEnd[0], lowY, lowerEntryEnd[2]] },
-      { id: 'n_low_sw', position: [lowerEntryEnd[0], lowY, 6] },
+      { id: 'n_low_sw', position: [lowerEntryEnd[0], lowY, 14] },
       { id: 'n_low_n', position: [lowerEntryEnd[0], lowY, -72] },
       { id: 'n_low_pier_ram_tip', position: [...lowerPierRamEnd] },
     ],
@@ -116,7 +123,7 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         id: 'seg_up_west_approach',
         fromNodeId: 'n_up_nw',
         toNodeId: 'n_up_bw',
-        controlPoints: buildStraightControlPoints([-46, upY, -45], [-36, upY, -45], 2),
+        controlPoints: buildStraightControlPoints([-62.5, upY, -45], [-36, upY, -45], 2),
       },
       {
         id: 'seg_up_bridge_w',
@@ -149,7 +156,7 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         id: 'seg_up_east_curve',
         fromNodeId: 'n_up_ne',
         toNodeId: 'n_up_se',
-        bankAngleRad: 0.45,
+        bankAngleRad: 0.52,
         controlPoints: eastCurvePts,
       },
       {
@@ -158,7 +165,7 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         toNodeId: 'n_up_sw',
         controlPoints: buildStraightControlPoints(
           [eastEnd[0], upY, eastEnd[2]],
-          [-46, upY, eastEnd[2]],
+          [-62.5, upY, eastEnd[2]],
           6,
         ),
       },
@@ -166,13 +173,14 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         id: 'seg_up_west_curve',
         fromNodeId: 'n_up_sw',
         toNodeId: 'n_up_nw',
-        bankAngleRad: 0.45,
+        bankAngleRad: 0.52,
         controlPoints: westCurvePts,
       },
       {
         id: 'seg_up_cliff_ramp',
         fromNodeId: 'n_up_nw',
         toNodeId: 'n_up_cliff_ramp_tip',
+        bankAngleRad: 0.52,
         isRampExit: true,
         controlPoints: cliffRampPts,
       },
@@ -180,7 +188,7 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         id: 'seg_low_entry',
         fromNodeId: 'n_low_entry',
         toNodeId: 'n_low_s',
-        bankAngleRad: -0.35,
+        bankAngleRad: -0.48,
         controlPoints: lowerEntryPts,
       },
       {
@@ -189,7 +197,7 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         toNodeId: 'n_low_sw',
         controlPoints: buildStraightControlPoints(
           [lowerEntryEnd[0], lowY, lowerEntryEnd[2]],
-          [lowerEntryEnd[0], lowY, 6],
+          [lowerEntryEnd[0], lowY, 14],
           3,
         ),
       },
@@ -198,7 +206,7 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
         fromNodeId: 'n_low_sw',
         toNodeId: 'n_low_n',
         controlPoints: buildStraightControlPoints(
-          [lowerEntryEnd[0], lowY, 6],
+          [lowerEntryEnd[0], lowY, 14],
           [lowerEntryEnd[0], lowY, -72],
           6,
         ),
@@ -227,6 +235,8 @@ function buildCanyonTrackGraph(): TrackGraphDefinition {
       },
     ],
   };
+
+  return { trackGraphDef, lowerTrackX };
 }
 
 function buildCanyonScenery(textureBaseUrl?: string) {
@@ -335,30 +345,30 @@ function buildCanyonScenery(textureBaseUrl?: string) {
     group.add(river);
   }
 
-  // South gorge steel-and-concrete viaduct crossing at z = +45 (leaves lower track at x = 0 clear!)
+  // South gorge steel-and-concrete viaduct crossing at z = +49 (aligned with seg_up_south_return)
   const southDeckGeo = new THREE.BoxGeometry(73, 1.35, 4.6);
   const southPierGeo = new THREE.BoxGeometry(3.2, 13.5, 4.2);
   geometries.push(southDeckGeo, southPierGeo);
 
   const southDeck = new THREE.Mesh(southDeckGeo, southDeckMat);
-  southDeck.position.set(0, 13.55, 45);
+  southDeck.position.set(0, 13.55, 49);
   southDeck.castShadow = true;
   southDeck.receiveShadow = true;
   group.add(southDeck);
 
   for (const px of [-22, 22]) {
     const sPier = new THREE.Mesh(southPierGeo, abutmentMat);
-    sPier.position.set(px, 6.75, 45);
+    sPier.position.set(px, 6.75, 49);
     sPier.castShadow = true;
     sPier.receiveShadow = true;
     group.add(sPier);
   }
 
-  // Cliff tunnel portals at the mesa edges (x = +/-38, z = -45 and z = +45)
+  // Cliff tunnel portals at the mesa edges (x = +/-38, z = -45 and z = +49)
   const portalPillarGeo = new THREE.BoxGeometry(2.6, 6.8, 1.4);
   const portalLintGeo = new THREE.BoxGeometry(2.8, 1.6, 8.2);
   geometries.push(portalPillarGeo, portalLintGeo);
-  for (const pz of [-45, 45]) {
+  for (const pz of [-45, 49]) {
     for (const px of [-38.5, 38.5]) {
       const lintel = new THREE.Mesh(portalLintGeo, abutmentMat);
       lintel.position.set(px, 21.0, pz);
@@ -379,9 +389,9 @@ function buildCanyonScenery(textureBaseUrl?: string) {
     { halfExtents: [35.75, 7.1, 78], position: [-72.25, 7.1, 0] },
     { halfExtents: [35.75, 7.1, 78], position: [72.25, 7.1, 0] },
     // South mesa viaduct deck & flanking piers (44 m apart, x = 0 & lower entry curve clear)
-    { halfExtents: [36.5, 0.68, 2.3], position: [0, 13.55, 45] },
-    { halfExtents: [1.6, 6.75, 2.1], position: [-22, 6.75, 45] },
-    { halfExtents: [1.6, 6.75, 2.1], position: [22, 6.75, 45] },
+    { halfExtents: [36.5, 0.68, 2.3], position: [0, 13.55, 49] },
+    { halfExtents: [1.6, 6.75, 2.1], position: [-22, 6.75, 49] },
+    { halfExtents: [1.6, 6.75, 2.1], position: [22, 6.75, 49] },
   ];
 
   return {
@@ -402,7 +412,7 @@ function buildCanyonScenery(textureBaseUrl?: string) {
 }
 
 export function createCanyonBridgeStageBlueprint(): StageBlueprint {
-  const trackGraphDef = buildCanyonTrackGraph();
+  const { trackGraphDef, lowerTrackX } = buildCanyonTrackGraph();
 
   return {
     id: 'canyon_bridge',
@@ -416,12 +426,12 @@ export function createCanyonBridgeStageBlueprint(): StageBlueprint {
     trackGraphDef,
     primarySpawn: {
       segmentId: 'seg_up_west_curve',
-      s: 95,
+      s: 154,
       direction: 1,
     },
     oncomingSpawn: {
       segmentId: 'seg_low_south',
-      s: 26,
+      s: 6,
       direction: 1,
       consistId: 'heavy_freight',
     },
@@ -493,7 +503,7 @@ export function createCanyonBridgeStageBlueprint(): StageBlueprint {
         id: 'slot_canyon_bridge_deck',
         label: 'Upper Bridge Center',
         position: [0, CANYON_UPPER_RAIL_Y - 0.15, -45],
-        rotationYRad: Math.PI * 0.5,
+        rotationYRad: -Math.PI * 0.5,
         trackSegmentId: 'seg_up_bridge_c',
         allowedKinds: ['none', 'fuel_barrels', 'bowling_pins', 'launch_ramp', 'oncoming_train'],
         defaultKind: 'none',
@@ -509,8 +519,8 @@ export function createCanyonBridgeStageBlueprint(): StageBlueprint {
       {
         id: 'slot_canyon_river_crossing',
         label: 'Lower Gorge Track',
-        position: [0, 0, -14],
-        rotationYRad: Math.PI,
+        position: [lowerTrackX, CANYON_LOWER_RAIL_Y - 0.15, -14],
+        rotationYRad: 0,
         trackSegmentId: 'seg_low_gorge_center',
         allowedKinds: ['none', 'oncoming_train', 'fuel_barrels', 'bowling_pins', 'launch_ramp'],
         defaultKind: 'none',

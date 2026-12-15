@@ -14,6 +14,7 @@ export interface EasedTurnOptions {
   clothoidM: number;
   nominalRadiusM: number;
   sampleStepM?: number;
+  elevationProfile?: 'smoothstep' | 'sag_cubic';
 }
 
 /**
@@ -74,11 +75,15 @@ export function buildEasedTurnControlPoints(
     return turnSign / nominalRadiusM;
   };
 
+  const elevationProfile = options.elevationProfile ?? 'smoothstep';
   const elevationAt = (s: number): number => {
     if (Math.abs(endY - startY) < 1e-6) {
       return startY;
     }
     const u = Math.max(0, Math.min(1, s / totalLenM));
+    if (elevationProfile === 'sag_cubic') {
+      return startY + (endY - startY) * (u * u * u);
+    }
     return startY + (endY - startY) * (u * u * (3 - 2 * u));
   };
 
@@ -96,7 +101,8 @@ export function buildEasedTurnControlPoints(
     z += Math.sin(angle) * actualDs;
     accumSinceSample += actualDs;
 
-    if (i === steps - 1 || accumSinceSample >= sampleStepM) {
+    const remainingM = (steps - 1 - i) * actualDs;
+    if (i === steps - 1 || (accumSinceSample >= sampleStepM && remainingM >= sampleStepM * 0.45)) {
       pts.push([
         Number(x.toFixed(4)),
         Number(elevationAt(sEnd).toFixed(4)),
@@ -188,7 +194,8 @@ export function buildSmoothTurnoutControlPoints(
     z += Math.sin(angle) * actualDs;
     accumSinceSample += actualDs;
 
-    if (i === steps - 1 || accumSinceSample >= sampleStepM) {
+    const remainingM = (steps - 1 - i) * actualDs;
+    if (i === steps - 1 || (accumSinceSample >= sampleStepM && remainingM >= sampleStepM * 0.45)) {
       pts.push([
         Number(x.toFixed(4)),
         Number(elevationAt(sEnd).toFixed(4)),

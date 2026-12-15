@@ -5,6 +5,7 @@ import type { TrackSplineGraph } from '../tracks/TrackSplineGraph';
 import type { ArticulatedTrain } from '../trains/ArticulatedTrain';
 import {
   type DestructionEventListener,
+  hasActiveContact,
   STRUCTURE_CATALOG_SPECS,
 } from './DestructionTypes';
 
@@ -72,39 +73,37 @@ function makeSpanColliderDescs(assetId: BridgeSpanAssetId): RAPIER.ColliderDesc[
   const totalMass = spec?.massKg ?? 160_000;
 
   if (assetId === 'bridge_truss_span') {
-    // Compound through-truss hull so trains pass cleanly inside without snagging walls or top chords.
+    // Open-top through-truss U-trough hull (0.35 m end expansion clearance so adjacent spans
+    // do not wedge during collapse, and open top so launch_ramp jumps clear overhead trusses).
     return [
       // Bottom deck floor (top at y = 0.84, below rail top y = 1.15)
-      RAPIER.ColliderDesc.cuboid(2.75, 0.42, 12.0)
+      RAPIER.ColliderDesc.cuboid(2.75, 0.42, 11.65)
         .setTranslation(0, 0.42, 0)
-        .setMass(totalMass * 0.52),
+        .setMass(totalMass * 0.6),
       // Left truss chord wall (inner face at x = -2.32, train halfWidth = 1.58 -> 0.74m side clearance)
-      RAPIER.ColliderDesc.cuboid(0.22, 2.75, 12.0)
+      RAPIER.ColliderDesc.cuboid(0.22, 2.75, 11.65)
         .setTranslation(-2.54, 3.45, 0)
         .setMass(totalMass * 0.2),
       // Right truss chord wall (inner face at x = +2.32)
-      RAPIER.ColliderDesc.cuboid(0.22, 2.75, 12.0)
+      RAPIER.ColliderDesc.cuboid(0.22, 2.75, 11.65)
         .setTranslation(2.54, 3.45, 0)
         .setMass(totalMass * 0.2),
-      // Top portal cross-bracing (bottom at y = 6.02, above 4.72m locos on 1.15m rails)
-      RAPIER.ColliderDesc.cuboid(2.5, 0.2, 9.0)
-        .setTranslation(0, 6.22, 0)
-        .setMass(totalMass * 0.08),
     ];
   }
 
   if (assetId === 'bridge_girder_deck') {
+    // Deck rail top is at 3.55 m (base y = 0.76 m); keep collider top at 2.56 m (>= 0.23 m below RAIL_TOP_Y - 0.76 m)
     return [
-      RAPIER.ColliderDesc.cuboid(2.25, 1.05, 10.0)
-        .setTranslation(0, 1.05, 0)
+      RAPIER.ColliderDesc.cuboid(2.25, 0.9, 10.0)
+        .setTranslation(0, 0.9, 0)
         .setMass(totalMass),
     ];
   }
 
-  // bridge_arch_segment (deck rail top is at 11.92m; keep top of collider at 10.90m)
+  // bridge_arch_segment (deck rail top is at 11.92 m; keep collider top at 10.80 m, >= 0.36 m below RAIL_TOP_Y - 0.76 m)
   return [
-    RAPIER.ColliderDesc.cuboid(2.4, 5.45, 8.0)
-      .setTranslation(0, 5.45, 0)
+    RAPIER.ColliderDesc.cuboid(2.4, 5.4, 8.0)
+      .setTranslation(0, 5.4, 0)
       .setMass(totalMass),
   ];
 }
@@ -420,7 +419,7 @@ export class CollapsibleBridgeSystem {
         const nz = dirZ / lenXZ;
 
         const baseMass = chunk.body.mass();
-        const pushMag = baseMass * (modeCfg.id === 'cartoon_chaos' ? 5.6 : 4.2);
+        const pushMag = baseMass * (modeCfg.id === 'cartoon_chaos' ? 5.8 : 4.6);
         // Apply upper-third push so the tall pier pivots forward into the next pier rather than sliding
         chunk.body.applyImpulseAtPoint(
           { x: nx * pushMag, y: modeCfg.id === 'cartoon_chaos' ? baseMass * 1.4 : 0, z: nz * pushMag },
@@ -509,14 +508,14 @@ export class CollapsibleBridgeSystem {
       if (impulseVec) {
         span.body.applyImpulse(
           {
-            x: impulseVec.x * 0.35,
-            y: impulseVec.y * 0.35 - mass * 1.1,
-            z: impulseVec.z * 0.35,
+            x: THREE.MathUtils.clamp(impulseVec.x * 0.08, -mass * 1.5, mass * 1.5),
+            y: Math.min(0, impulseVec.y * 0.1) - mass * 2.2,
+            z: THREE.MathUtils.clamp(impulseVec.z * 0.08, -mass * 1.5, mass * 1.5),
           },
           true,
         );
       } else {
-        span.body.applyImpulse({ x: 0, y: -mass * 1.4, z: 0 }, true);
+        span.body.applyImpulse({ x: 0, y: -mass * 2.2, z: 0 }, true);
       }
     }
 
@@ -664,6 +663,7 @@ export class CollapsibleBridgeSystem {
     collider: RAPIER.Collider,
     targetBody: RAPIER.RigidBody,
     excludeHandles: Set<number>,
+    isSpanTarget = false,
   ): {
     maxImpulse: number;
     impulseVec: { x: number; y: number; z: number };
@@ -676,9 +676,21 @@ export class CollapsibleBridgeSystem {
     let impactPoint: { x: number; y: number; z: number } | undefined;
 
     rawWorld.contactPairsWith(collider, (otherCol) => {
+      if (!hasActiveContact(rawWorld, collider, otherCol)) {
+        return;
+      }
       const otherBody = otherCol.parent();
       if (!otherBody || !otherBody.isDynamic() || excludeHandles.has(otherBody.handle)) {
         return;
+      }
+      // Adjacent spans in a multi-span viaduct should not chain-collapse from mild contact;
+      // only genuinely fast-moving falling spans (> 2.5 m/s) transmit impact impulse.
+      const otherSpan = this.spanByBodyHandle.get(otherBody.handle);
+      if (isSpanTarget && otherSpan) {
+        const sv = otherBody.linvel();
+        if (Math.hypot(sv.x, sv.y, sv.z) < 2.5) {
+          return;
+        }
       }
 
       const v = otherBody.linvel();
@@ -704,7 +716,9 @@ export class CollapsibleBridgeSystem {
       const oPos = otherBody.translation();
       // For tall domino piers falling under gravity, angular velocity also contributes high tip speed
       const w = otherBody.angvel();
-      const angTipSpeed = Math.hypot(w.x, w.y, w.z) * 7.0;
+      const angTipSpeed = this.pierByBodyHandle.has(otherBody.handle)
+        ? Math.hypot(w.x, w.y, w.z) * 7.0
+        : 0;
       const effectiveSpeed = Math.max(speed, angTipSpeed);
       const impulse = otherBody.mass() * effectiveSpeed;
 
@@ -739,7 +753,7 @@ export class CollapsibleBridgeSystem {
 
       for (const chunk of pier.chunks) {
         if (!chunk.body.isValid()) continue;
-        const hit = this.estimateIncomingImpulse(chunk.collider, chunk.body, selfHandles);
+        const hit = this.estimateIncomingImpulse(chunk.collider, chunk.body, selfHandles, false);
         if (hit.maxImpulse >= pier.threshold) {
           this.fracturePier(pier.config.id, hit.impulseVec, hit.impactPoint);
           break;
@@ -747,17 +761,27 @@ export class CollapsibleBridgeSystem {
       }
     }
 
-    // 2. Check direct impacts on intact spans
+    // 2. Check direct impacts on intact spans (evaluate all before mutating any so adjacent spans never self-trigger on same tick)
+    const pendingSpanCollapses: Array<{
+      structureId: string;
+      impulseVec: { x: number; y: number; z: number };
+    }> = [];
     for (const span of this.spans) {
       if (span.collapsed || !span.body.isValid()) continue;
       const selfHandles = new Set([span.body.handle]);
       for (const col of span.colliders) {
-        const hit = this.estimateIncomingImpulse(col, span.body, selfHandles);
+        const hit = this.estimateIncomingImpulse(col, span.body, selfHandles, true);
         if (hit.maxImpulse >= span.threshold) {
-          this.collapseSpan(span.config.structureId, hit.impulseVec);
+          pendingSpanCollapses.push({
+            structureId: span.config.structureId,
+            impulseVec: hit.impulseVec,
+          });
           break;
         }
       }
+    }
+    for (const pending of pendingSpanCollapses) {
+      this.collapseSpan(pending.structureId, pending.impulseVec);
     }
   }
 

@@ -108,6 +108,11 @@ export interface HotspotSlot {
   position: [number, number, number];
   rotationYRad: number;
   trackSegmentId?: string;
+  oncomingSpawnOverride?: {
+    segmentId: string;
+    s: number;
+    direction: 1 | -1;
+  };
   allowedKinds: HotspotObstacleKind[];
   defaultKind: HotspotObstacleKind;
 }

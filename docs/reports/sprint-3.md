@@ -11,12 +11,12 @@
   - Implemented flatbed container detachment (`car_flatbed_containers` -> independent `prop_shipping_container` rigid body) and mode-aware freight cargo bursts (`realistic_freight` crates/coal in `heavy_iron` vs `funny_props` giant bouncing `prop_bowling_pin_giant` and `prop_watermelon_giant` in `cartoon_chaos`), strictly enforcing `maxCargoPoolSize` (`64`) and `<= 600` active dynamic rigid bodies (`MAX_ACTIVE_DYNAMIC_BODIES`).
   - Added synchronous `AssetLoader.instantiateCached(id)` and `STRUCTURE_CATALOG_SPECS` mirroring `public/assets/catalog.json` collider/mass/explosive data for headless Vitest + browser parity.
 - **Smooth Track Curve Builders & All 3 Miniature City Diorama Stages (`src/tracks/TrackCurveBuilders.ts`, `src/stages/StageTypes.ts`, `src/stages/CanyonBridgeStage.ts`, `src/stages/DowntownCrossingStage.ts`, `src/stages/DominoViaductStage.ts`, `src/stages/StageManager.ts`):**
-  - **`canyon_bridge` (`CanyonBridgeStage.ts`):** Rocky canyon mesas rising to `y = 14.24 m` flanking a central `y = 0` river gorge (`x in [-36, +36]`), high `y = 15.0 m` 3-span steel through-truss bridge on 2 tall chunked concrete piers (`x = ±12`), lower `y = 0.76 m` riverside freight track passing between the tall piers (`10.4 m` clearance) with switchable pier-ram spur (`sw_canyon_lower_pier`), upper cliff jump-ramp switch (`sw_canyon_upper_ramp`), tunnel portals, pines, and 3 `HotspotSlot`s.
+  - **`canyon_bridge` (`CanyonBridgeStage.ts`):** Rocky canyon mesas rising to `y = 14.24 m` flanking a central `y = 0` river gorge (`x in [-36, +36]`), high `y = 15.0 m` 3-span steel through-truss bridge on 2 tall chunked concrete piers (`x = ±12`), lower `y = 0.76 m` riverside freight track passing between the tall piers with switchable pier-ram spur (`sw_canyon_lower_pier`), upper cliff jump-ramp switch (`sw_canyon_upper_ramp`), tunnel portals, pines, and 3 `HotspotSlot`s.
   - **`downtown_crossing` (`DowntownCrossingStage.ts`):** Elevated `bridge_girder_deck` descent into a central `90°` diamond rail crossing, 5 destructible glass & brick skyscrapers (`sky_glass_hero`, `sky_brick_east`, `sky_glass_north`, `sky_brick_plaza`, `sky_glass_plaza`), shipping container yard, demolition spur switch (`sw_downtown_city`), and 3 `HotspotSlot`s.
   - **`domino_viaduct` (`DominoViaductStage.ts`):** Sweeping 4-span elevated concrete arch viaduct (`bridge_arch_segment`, `y = 11.92 m`) descending smoothly to valley floor (`y = 0.76 m`), 7 tall concrete domino piers spaced at `0.62 × 14.0 m = 8.68 m` leading directly into a 4-cluster industrial fuel depot and twin-tower terminal (`twin_tower_north`, `twin_tower_south`), lower domino-ram switch (`sw_domino_cascade`), upper viaduct jump ramp (`sw_domino_upper_ramp`), and 3 `HotspotSlot`s.
   - **`StageManager.ts` & `src/main.ts`:** Manages stage loading, switch states, all 5 `HotspotObstacleKind` placements (`launch_ramp`, `domino_tower`, `fuel_barrels`, `bowling_pins`, `oncoming_train`), live destruction event scoring (`score`, `collapsedBridges`, `fracturedPiers`, `fracturedBuildings`, `explosions`, `cargoBursts`), 100% leak-free `resetStage()`, and dev HUD / keyboard / `window.__GAME_DEBUG__` hooks.
 - **Automated Verification (`tests/destruction-and-stages.test.ts`):**
-  - Added 7 Vitest integration tests covering `< 0.005 m` junction continuity & `>= 3.0 m` track clearance across all 3 stages, clean Throttle 1–2 cruising across all 4 consists + Throttle 4 `curve_overspeed` derailment, pier-impact bridge span collapse & crossing derailment, `>= 4` sequential domino pier cascade in headless Rapier, `t = 0` skyscraper sleep stability + impact fracture + live `Cartoon Chaos` toggle, `80–150 ms` staggered barrel/tanker chain detonations & dual-mode cargo bursts, 180-tick NaN-free runs across all 3 stages, all 5 hotspot kinds, and a 25-cycle `resetStage()` leak check (`<= 600` body ceiling).
+  - Initial Sprint 3 commit added 7 Vitest integration tests covering `< 0.005 m` junction continuity & `>= 3.0 m` track clearance across all 3 stages, 200-tick Throttle 2 cruising + Throttle 4 `curve_overspeed`, pier-impact span collapse & crossing derailment, `>= 4` sequential domino pier cascade in headless Rapier, `t = 0` skyscraper sleep stability + impact fracture + live `Cartoon Chaos` toggle, `80–150 ms` staggered barrel/tanker chain detonations & dual-mode cargo bursts, 180-tick NaN-free runs across all 3 stages, all 5 hotspot kinds, and a 25-cycle `resetStage()` leak check (`<= 600` body ceiling). *(Note: full 750-tick T1–T2 cruising, `spanC` gravity drop, `sw_domino_cascade` T1–T3, `sw_canyon_upper_ramp` clearance/launch, and `launch_ramp`/`oncoming_train` hotspot assertions were expanded and fixed in the 2026-12-15 fix round below.)*
 
 ## Deviations from the brief
 - **Added `AssetLoader.instantiateCached(id)` (`src/assets/AssetLoader.ts`):** Added a synchronous clone helper for already-preloaded glTF prototypes so `ExplosionAndCargoSystem` can spawn cached cargo props immediately inside fixed-step physics ticks without `await`.
@@ -25,7 +25,7 @@
 
 ## Implementation decisions
 - **Canyon Mesa Framing at `y >= 0` (`CanyonBridgeStage.ts`):** Because `DioramaPlinth` and `PhysicsWorld` place the solid tabletop floor at `y = 0`, the canyon gorge river bed sits at `y = 0.08 m` with the lower track at `y = 0.76 m`, while sculpted canyon mesas rise to `y = 14.24 m` carrying the upper `y = 15.0 m` 3-span steel truss bridge on `13.8 m` tall chunked piers.
-- **Compound Through-Truss & Lowered Deck Colliders (`CollapsibleBridge.ts`):** Built `bridge_truss_span` with 4 compound colliders (deck floor, left/right truss chord walls, overhead portal) and inset `bridge_girder_deck` / `bridge_arch_segment` collider tops (`0.43–1.02 m` below rail top) alongside `12 m` straight clothoid tail transitions so banked curves never snag intact bridge geometry.
+- **Compound Through-Truss & Lowered Deck Colliders (`CollapsibleBridge.ts`):** Initial commit built `bridge_truss_span` with 4 compound colliders (including an overhead portal) and `bridge_girder_deck` / `bridge_arch_segment` deck colliders; in the 2026-12-15 fix round, the overhead portal collider was removed (so `launch_ramp` jumps clear the open truss top), span end half-lengths were given `0.35 m` expansion clearance (`11.65 m`), and girder/arch collider tops were lowered (`0.9 m` / `5.4 m` half-heights) to prevent curve snagging.
 - **Locked/Sleeping Intact Structures (`CollapsibleBridge.ts`, `DestructibleBuilding.ts`):** Intact piers, spans, and building chunks start with `gravityScale = 0`, `lockTranslations()`, `lockRotations()`, and `sleep()`, unlocking into full 6-DOF dynamic bodies on impact/blast/support-loss to prevent `t = 0` sag or jitter.
 
 ## What you need to do once
@@ -44,3 +44,41 @@
   - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates.
 - **What was NOT checked and why:**
   - Live headless browser WebGL screenshot inspection of `src/main.ts` was not run in this Builder turn; all 3 stage geometries, track clearances, bridge collapses, domino cascades, building fractures, chain explosions, cargo bursts, and 25-cycle `resetStage()` disposal were verified via automated Vitest Rapier/Three.js integration tests and the clean production Vite build.
+
+---
+
+## Fix round — 2026-12-15
+
+### What was fixed
+1. **Narrow-phase contact filtering (`src/destruction/DestructionTypes.ts`, `src/destruction/CollapsibleBridge.ts`, `src/destruction/DestructibleBuilding.ts`, `src/destruction/ExplosionAndCargoSystem.ts`, `src/trains/ArticulatedTrain.ts`):**
+   - Added `hasActiveContact(rawWorld, colA, colB)` checking `manifold.numSolverContacts() > 0` or `manifold.contactDist(k) <= 0.02` inside `rawWorld.contactPairsWith(...)` callbacks. Previously, Rapier broad-phase AABB/CCD overlap pairs with zero contact points triggered phantom span collapses (`downtown_elevated_span` on `downtown_crossing` at T1) and phantom external train collisions.
+2. **Clothoid-tracked banking & spline endpoint stub guard (`src/tracks/TrackSplineGraph.ts`, `src/tracks/TrackCurveBuilders.ts`):**
+   - Updated `evaluateSegmentBankAngle` so curved segments (`maxCurvature > 1e-3`) track `curvature / maxCurvature`, returning banking cleanly to `0 rad` on straight lead/exit transitions before bridges and switches.
+   - Guarded `buildEasedTurnControlPoints` and `buildSmoothTurnoutControlPoints` against sub-`0.45 * sampleStepM` terminal sample stubs so `CatmullRomCurve3` never flips end tangents when snapping final node endpoints; added `elevationProfile: 'sag_cubic'` for upward cliff jump ramps.
+3. **Bridge span expansion clearance, gravity drop, and `launch_ramp` headroom (`src/destruction/CollapsibleBridge.ts`):**
+   - Adjusted `bridge_girder_deck` (`halfHeight = 0.9`) and `bridge_arch_segment` (`halfHeight = 5.4`) collider heights, set `bridge_truss_span` half-length to `11.65 m` (providing `0.70 m` expansion gap between adjacent spans so `canyon_span_c` no longer wedges on intact `canyon_span_w` / `pier_canyon_w` and drops cleanly below `initialSpanY - 2.0`), removed the overhead portal collider from `bridge_truss_span` so `launch_ramp` jumps inside `canyon_span_c` climb freely above `16.5 m`, added mild-contact filtering between adjacent intact spans, and increased `monolith_domino` topple impulse slightly (`4.6 * mass`) for crisp sequential pier cascade.
+4. **Prop launch ramp orientation & oncoming spawn overrides (`src/core/types.ts`, `src/stages/StageManager.ts`):**
+   - Corrected `prop_launch_ramp` collider tilt sign to `+0.238 rad` around `+X` (matching `socket_entry` `+Z` low `0.08 m` -> `socket_exit` `-Z` high `1.85 m`) with low friction (`0.02`).
+   - Added `HotspotSlot.oncomingSpawnOverride` and aligned `rotationYRad` across all 6 track hotspots (`atan2(-fx, -fz)`) so ramps face incoming trains and `oncoming_train` hotspots produce real collisions.
+5. **Canyon Bridge stage curves & clearances (`src/stages/CanyonBridgeStage.ts`):**
+   - Placed `slot_canyon_river_crossing` on the exact `seg_low_gorge_center` centerline (`lowerTrackX`), updated `oncomingSpawn.s = 6` (`seg_low_south`) for reliable `pier_canyon_e` ramming, widened `seg_low_entry` to `R = 48.0 m` (`bankAngleRad = -0.48`) for clean T2–T3 cruising, widened `eastCurvePts`/`westCurvePts` (`R = 47.0 m`, `bankAngleRad = 0.52`, south viaduct aligned at `z = 49`), and re-tuned `seg_up_cliff_ramp` (`R = 47.0 m`, `totalTurnAngleRad = 1.45`, `tailStraightM = 20.0`, `bankAngleRad = 0.52`, `sag_cubic`) from `n_up_nw` (`x = -62.5`) so T1–T3 clear `canyon_span_w` by `>= 4.5 m`, avoid West Mesa scraping, and launch via `ramp_exit` with `0` bridge collapses.
+6. **Downtown Crossing stage descent & T-bone timing (`src/stages/DowntownCrossingStage.ts`):**
+   - Extended `seg_b_descent` to `30 m` (`x = -36` to `-6`, shifting `downtown_elevated_span` to `x = -46`) so `loco_diesel_heavy` nose pitch clears the `y = 0` tabletop floor across 750+ ticks at T1–T2, widened `seg_a_nw_curve` (`startX = -94`, `leadStraightM = 56`), and tuned `primarySpawn.s = 148` + `oncomingSpawn.s = 82` for reliable diamond T-bone collisions.
+7. **Domino Viaduct stage geometry (`src/stages/DominoViaductStage.ts`):**
+   - Placed viaduct at `z = -48` (`R = 60.5 m`, `eastEnd = [46, 0.76, 73]`), converted `seg_domino_ram_spur` to a smooth `90°` `R = 43.0 m` (`bankAngleRad = 0.465`) curve heading `-Z` along `dominoRowX` into the 7 domino piers (`0.62 × 14.0 m = 8.68 m` spacing), 4 fuel depot clusters, and flanking twin towers (`>= 3.0 m` track clearance), eliminating ground-floor scraping and `curve_overspeed` across T1–T3 while toppling `>= 4` piers and detonating the depot within 680/780 ticks.
+8. **Expanded regression & Verifier suite (`tests/destruction-and-stages.test.ts`):**
+   - Updated relative tanker crash test coordinate in `domino_viaduct` (tracking `twinNorth.config.position`), tracked peak airborne Y during the 720-tick `sw_canyon_upper_ramp` test, and added checks for all 6 `launch_ramp` hotspots across all 3 stages (`> 1.5 m` climb above rail height).
+
+### Verification (Post-Fix Round)
+- **`npm test` (`vitest run`):**
+  - Result: **PASS** — `6 passed (6)` test files, `42 passed (42)` tests in `9.06s`:
+    - `tests/track-graph.test.ts`: `4 passed`
+    - `tests/config-invariants.test.ts`: `6 passed`
+    - `tests/asset-catalog.test.ts`: `4 passed`
+    - `tests/physics-world.test.ts`: `7 passed`
+    - `tests/train-derailment.test.ts`: `11 passed`
+    - `tests/destruction-and-stages.test.ts`: `10 passed`
+- **`npm run build` (`tsc --noEmit && vite build`):**
+  - Result: **PASS** — `0` TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-DqaKYN6A.js` (`5,169.09 kB` / `1,882.71 kB` gzip) across `45` modules in `347ms`.
+- **`python tools/art/gltf_gates.py`:**
+  - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).

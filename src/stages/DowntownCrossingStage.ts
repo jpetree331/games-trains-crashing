@@ -21,17 +21,17 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
     endY: gY,
     startAngleRad: 0,
     totalTurnAngleRad: Math.PI,
-    leadStraightM: 4,
-    tailStraightM: 4,
+    leadStraightM: 8,
+    tailStraightM: 8,
     clothoidM: 12,
     nominalRadiusM: 44.8669,
     sampleStepM: 5.0,
   });
   const eastEnd = eastCurvePts[eastCurvePts.length - 1];
 
-  // West U-turn climbs gently from [-46, gY, +66] -> [-46, eY, -24] onto elevated viaduct approach
+  // West U-turn climbs gently from [-56, gY, +66] -> [-56, eY, -24] onto elevated viaduct approach
   const westCurvePts = buildEasedTurnControlPoints({
-    startX: -46,
+    startX: -56,
     startZ: eastEnd[2],
     startY: gY,
     endY: eY,
@@ -46,16 +46,16 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
   const westEnd = westCurvePts[westCurvePts.length - 1];
   westCurvePts[westCurvePts.length - 1] = [westEnd[0], eY, -24];
 
-  // Line A (T-bone cross-avenue track): starts NW [-56, gY, -72], curves smoothly onto x ~= -4 at z ~= -34,
+  // Line A (T-bone cross-avenue track): starts NW [-94, gY, -72], curves smoothly onto x ~= -4 at z ~= -34,
   // crosses diamond at (-4, gY, -24), terminates at [x, gY, +48] (18 m clear of south return!)
   const crossApproachPts = buildEasedTurnControlPoints({
-    startX: -56,
+    startX: -94,
     startZ: -72,
     startY: gY,
     endY: gY,
     startAngleRad: 0,
     totalTurnAngleRad: Math.PI * 0.5,
-    leadStraightM: 18,
+    leadStraightM: 56,
     tailStraightM: 4,
     clothoidM: 8,
     nominalRadiusM: 34.0,
@@ -66,13 +66,13 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
   return {
     nodes: [
       { id: 'n_b_nw', position: [westEnd[0], eY, -24] },
-      { id: 'n_b_elev_end', position: [-26, eY, -24] },
+      { id: 'n_b_elev_end', position: [-36, eY, -24] },
       { id: 'n_b_ramp_foot', position: [-6, gY, -24] },
       { id: 'n_b_city_sw', position: [16, gY, -24] },
       { id: 'n_b_se', position: [eastEnd[0], gY, eastEnd[2]] },
-      { id: 'n_b_sw', position: [-46, gY, eastEnd[2]] },
+      { id: 'n_b_sw', position: [-56, gY, eastEnd[2]] },
       { id: 'n_b_demo_end', position: [60, gY, -24] },
-      { id: 'n_a_nw', position: [-56, gY, -72] },
+      { id: 'n_a_nw', position: [-94, gY, -72] },
       { id: 'n_a_north_join', position: [crossCornerEnd[0], gY, crossCornerEnd[2]] },
       { id: 'n_a_south_end', position: [crossCornerEnd[0], gY, 48] },
     ],
@@ -82,13 +82,13 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
         fromNodeId: 'n_b_nw',
         toNodeId: 'n_b_elev_end',
         supportingStructureId: 'downtown_elevated_span',
-        controlPoints: buildStraightControlPoints([westEnd[0], eY, -24], [-26, eY, -24], 3),
+        controlPoints: buildStraightControlPoints([westEnd[0], eY, -24], [-36, eY, -24], 3),
       },
       {
         id: 'seg_b_descent',
         fromNodeId: 'n_b_elev_end',
         toNodeId: 'n_b_ramp_foot',
-        controlPoints: buildStraightControlPoints([-26, eY, -24], [-6, gY, -24], 4),
+        controlPoints: buildStraightControlPoints([-36, eY, -24], [-6, gY, -24], 6),
       },
       {
         id: 'seg_b_diamond_ew',
@@ -109,7 +109,7 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
         toNodeId: 'n_b_sw',
         controlPoints: buildStraightControlPoints(
           [eastEnd[0], gY, eastEnd[2]],
-          [-46, gY, eastEnd[2]],
+          [-56, gY, eastEnd[2]],
           6,
         ),
       },
@@ -191,7 +191,7 @@ function buildDowntownScenery() {
   const crossAveGeo = new THREE.BoxGeometry(14, 0.1, 126);
   const stripeGeo = new THREE.BoxGeometry(6.0, 0.11, 0.35);
   const yardPadGeo = new THREE.BoxGeometry(34, 0.12, 26);
-  const rampEmbankGeo = new THREE.BoxGeometry(20, 1.4, 4.6);
+  const rampEmbankGeo = new THREE.BoxGeometry(30, 1.4, 4.6);
   geometries.push(plazaGeo, avenueGeo, crossAveGeo, stripeGeo, yardPadGeo, rampEmbankGeo);
 
   const plaza = new THREE.Mesh(plazaGeo, sidewalkMat);
@@ -210,16 +210,16 @@ function buildDowntownScenery() {
   containerYard.position.set(-28, 0.06, 26);
   containerYard.receiveShadow = true;
 
-  // Tapered concrete embankment & low bridge abutments beneath the elevated approach [-46..-6, z=-24]
+  // Tapered concrete embankment & low bridge abutments beneath the elevated approach [-56..-6, z=-24]
   const emb = new THREE.Mesh(rampEmbankGeo, rampSlopeMat);
-  emb.position.set(-16, 0.7, -24);
-  emb.rotation.z = -Math.atan2(2.79, 20) * 0.5;
+  emb.position.set(-21, 0.7, -24);
+  emb.rotation.z = -Math.atan2(2.79, 30) * 0.5;
   emb.receiveShadow = true;
   emb.castShadow = true;
 
   const abutGeo = new THREE.BoxGeometry(2.4, 0.76, 4.6);
   geometries.push(abutGeo);
-  for (const ax of [-46, -26]) {
+  for (const ax of [-56, -36]) {
     const abut = new THREE.Mesh(abutGeo, rampSlopeMat);
     abut.position.set(ax, 0.38, -24);
     abut.castShadow = true;
@@ -265,12 +265,12 @@ export function createDowntownCrossingStageBlueprint(): StageBlueprint {
     trackGraphDef,
     primarySpawn: {
       segmentId: 'seg_b_west_curve',
-      s: 112,
+      s: 148,
       direction: 1,
     },
     oncomingSpawn: {
       segmentId: 'seg_a_nw_curve',
-      s: 62,
+      s: 82,
       direction: 1,
       consistId: 'heavy_freight',
     },
@@ -280,7 +280,7 @@ export function createDowntownCrossingStageBlueprint(): StageBlueprint {
         {
           structureId: 'downtown_elevated_span',
           assetId: 'bridge_girder_deck',
-          position: [-36, 0.76, -24],
+          position: [-46, 0.76, -24],
           rotationYRad: Math.PI * 0.5,
           supportedByPierIds: [],
           fractureImpulseThreshold: 220_000,
@@ -352,19 +352,24 @@ export function createDowntownCrossingStageBlueprint(): StageBlueprint {
         label: 'Diamond Crossing',
         position: [
           trackGraphDef.nodes.find((n) => n.id === 'n_a_north_join')?.position[0] ?? -4,
-          0,
+          DOWNTOWN_GROUND_RAIL_Y - 0.15,
           -24,
         ],
-        rotationYRad: 0,
+        rotationYRad: -Math.PI * 0.5,
         trackSegmentId: 'seg_a_diamond_ns',
+        oncomingSpawnOverride: {
+          segmentId: 'seg_a_nw_curve',
+          s: 82,
+          direction: 1,
+        },
         allowedKinds: ['none', 'oncoming_train', 'fuel_barrels', 'bowling_pins', 'launch_ramp'],
         defaultKind: 'none',
       },
       {
         id: 'slot_downtown_avenue',
         label: 'Skyscraper Spur',
-        position: [36, 0, -24],
-        rotationYRad: Math.PI * 0.5,
+        position: [36, DOWNTOWN_GROUND_RAIL_Y - 0.15, -24],
+        rotationYRad: -Math.PI * 0.5,
         trackSegmentId: 'seg_b_skyscraper_spur',
         allowedKinds: ['none', 'launch_ramp', 'fuel_barrels', 'bowling_pins'],
         defaultKind: 'none',
