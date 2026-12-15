@@ -410,4 +410,62 @@ describe('Sprint 4: Crash VFX, Procedural WebAudio Synth, Cinematic Cameras & Bu
     sound.dispose();
     physicsWorld.dispose();
   });
+
+  it('places scorchMarks instance matrices at y >= 0.13 above downtown/depot ground pads', () => {
+    const vfx = new CrashVfxManager();
+    const cam = new THREE.PerspectiveCamera(40, 16 / 9, 0.5, 500);
+
+    vfx.emitExplosion([12, 1.2, -24], 14, false);
+    vfx.update(1 / 60, cam);
+
+    expect(vfx.getPoolCounts().scorchMarks.active).toBe(1);
+    const scorchMesh = vfx.root.getObjectByName('VfxPool_scorchMarks') as THREE.InstancedMesh;
+    expect(scorchMesh).toBeInstanceOf(THREE.InstancedMesh);
+    expect(scorchMesh.count).toBe(1);
+
+    const mat = new THREE.Matrix4();
+    scorchMesh.getMatrixAt(0, mat);
+    const pos = new THREE.Vector3().setFromMatrixPosition(mat);
+    expect(pos.y).toBeGreaterThanOrEqual(0.13);
+
+    vfx.dispose();
+  });
+
+  it('emits glassShards and glass shatter audio when fracturing twin_tower_north (glass_tower) on domino_viaduct', async () => {
+    const physicsWorld = await PhysicsWorld.create({
+      initialMode: 'heavy_iron',
+      createTabletopFloor: true,
+    });
+    const dioramaCam = new DioramaCamera(16 / 9);
+    const director = new CameraDirector(dioramaCam);
+    const vfx = new CrashVfxManager();
+    const sound = new SoundEngine();
+
+    const stageMgr = new StageManager(physicsWorld, {
+      camera: dioramaCam,
+      cameraDirector: director,
+      vfxManager: vfx,
+      soundEngine: sound,
+      useVisualMeshes: false,
+    });
+
+    await stageMgr.loadStage('domino_viaduct');
+
+    // Brick twin_tower_south must not emit glassShards
+    expect(stageMgr.activeBuildingSystem!.collapseBuilding('twin_tower_south')).toBe(true);
+    vfx.update(1 / 60, dioramaCam.camera);
+    expect(vfx.getPoolCounts().glassShards.active).toBe(0);
+    expect(sound.getStats().glassShatterCount).toBe(0);
+
+    // Glass twin_tower_north (no 'glass' substring in id) must emit glassShards & glassShatter audio
+    expect(stageMgr.activeBuildingSystem!.collapseBuilding('twin_tower_north')).toBe(true);
+    vfx.update(1 / 60, dioramaCam.camera);
+    expect(vfx.getPoolCounts().glassShards.active).toBeGreaterThan(0);
+    expect(sound.getStats().glassShatterCount).toBe(1);
+
+    stageMgr.dispose();
+    vfx.dispose();
+    sound.dispose();
+    physicsWorld.dispose();
+  });
 });

@@ -866,7 +866,12 @@ export class StageManager {
         this.stats.fracturedBuildings += 1;
         this.stats.score += 400;
         this.vfxManager?.emitDustPlume(ev.position, 6.2, 24);
-        const isGlassTower = ev.buildingId.includes('glass');
+        const building = this.buildingSystem?.buildings.find(
+          (b) => b.config.id === ev.buildingId,
+        );
+        const isGlassTower = building
+          ? building.config.archetype === 'glass_tower'
+          : ev.buildingId.includes('glass');
         if (isGlassTower) {
           this.vfxManager?.emitGlassShards(ev.position, 5.5, 26);
           this.soundEngine?.playGlassShatter(0.92);

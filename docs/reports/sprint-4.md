@@ -52,3 +52,19 @@
   - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).
 - **What was NOT checked and why:**
   - Live browser WebGL / WebAudio interactive playback was not launched in this headless Builder turn; all particle ring-buffer bounds, headless WebAudio synthesis/polyphony/mute paths, 3-mode camera Invariant #5 bounds, `nose_cam` roll clamping, Bullet-Time `timeScale`, and `StageManager` destruction integration were verified via automated Vitest suites and clean TypeScript/Vite build.
+
+## Fix round — 2026-12-15
+
+### Must-fix items addressed
+1. **Archetype-based glass tower shatter detection (`src/stages/StageManager.ts`):**
+   - Updated `handleDestructionEvent` (`case 'building_fractured'`) to look up the fractured building in `this.buildingSystem?.buildings` by `ev.buildingId` and check `building.config.archetype === 'glass_tower'` (with `ev.buildingId.includes('glass')` only as a fallback if no matching instance is present). `twin_tower_north` (`archetype: 'glass_tower'`) on `domino_viaduct` now emits `glassShards` and triggers `playGlassShatter`, while `twin_tower_south` (`archetype: 'brick_tower'`) triggers `playCollapse`.
+2. **Unoccluded ground scorch decal height (`src/vfx/CrashVfxManager.ts`):**
+   - Added an optional `scorchY = 0.14` parameter to `emitExplosion()` and changed the `scorchMarks` spawn height from `0.05` to `scorchY` (`0.14` m default), placing scorch decals above `0.08–0.12` m downtown plaza/avenue/container-yard and domino depot/hazard-stripe meshes.
+3. **Regression tests (`tests/vfx-audio-camera.test.ts`):**
+   - Added test verifying `emitExplosion()` places `VfxPool_scorchMarks` instance matrices at `y >= 0.13`.
+   - Added test verifying `twin_tower_north` (`archetype: 'glass_tower'`) on `domino_viaduct` emits `glassShards` and increments `glassShatterCount`, while `twin_tower_south` (`archetype: 'brick_tower'`) does not.
+
+### Re-verification
+- **`npm test` (`vitest run`):** **PASS** — `7 passed (7)` test files, `50 passed (50)` tests in `11.92s` (`tests/vfx-audio-camera.test.ts`: `6 passed`).
+- **`npm run build` (`tsc --noEmit && vite build`):** **PASS** — `0` TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-YQbn2pfU.js` (`5,224.95 kB` / `1,898.05 kB` gzip) across `48` transformed modules in `334ms`.
+- **`python tools/art/gltf_gates.py`:** **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).

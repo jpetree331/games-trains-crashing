@@ -574,6 +574,7 @@ export class CrashVfxManager {
     position: readonly [number, number, number],
     blastRadiusM = 14,
     isCartoon = false,
+    scorchY = 0.14,
   ): void {
     if (this.disposed) return;
     const scaleFactor = THREE.MathUtils.clamp(blastRadiusM / 14.0, 0.65, 2.0);
@@ -640,7 +641,7 @@ export class CrashVfxManager {
     this.spawnParticle(
       this.pools.scorchMarks,
       position[0],
-      0.05,
+      scorchY,
       position[2],
       0,
       0,
