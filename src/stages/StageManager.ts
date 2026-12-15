@@ -73,13 +73,27 @@ export interface DynamicPropRecord {
   visual: AssetInstance | null;
 }
 
+export const CHAOS_STAR_THRESHOLDS = [300, 900, 1_800, 3_200, 5_000] as const;
+
+export function computeChaosStars(score: number): 0 | 1 | 2 | 3 | 4 | 5 {
+  let stars: 0 | 1 | 2 | 3 | 4 | 5 = 0;
+  for (let i = 0; i < CHAOS_STAR_THRESHOLDS.length; i += 1) {
+    if (score >= CHAOS_STAR_THRESHOLDS[i]) {
+      stars = (i + 1) as 0 | 1 | 2 | 3 | 4 | 5;
+    }
+  }
+  return stars;
+}
+
 export interface StageDestructionStats {
   score: number;
+  chaosStars: 0 | 1 | 2 | 3 | 4 | 5;
   collapsedBridges: number;
   fracturedPiers: number;
   fracturedBuildings: number;
   explosions: number;
   cargoBursts: number;
+  derailedCars: number;
 }
 
 export const STAGE_ASSET_PRELOAD_IDS: readonly string[] = [
@@ -138,6 +152,7 @@ export class StageManager {
   private exhaustAccumS = 0;
   private grindSparkAccumS = 0;
   private lastSteamChuffQuarter = 0;
+  private activeHotspotPop: { slotId: string; elapsedS: number; durationS: number } | null = null;
 
   private currentStageId: StageId = 'canyon_bridge';
   private selectedConsistId: TrainConsistId = 'heavy_freight';
@@ -162,11 +177,13 @@ export class StageManager {
 
   private stats: StageDestructionStats = {
     score: 0,
+    chaosStars: 0,
     collapsedBridges: 0,
     fracturedPiers: 0,
     fracturedBuildings: 0,
     explosions: 0,
     cargoBursts: 0,
+    derailedCars: 0,
   };
   private readonly recentEvents: DestructionEvent[] = [];
   private disposed = false;
@@ -293,7 +310,16 @@ export class StageManager {
       throw new Error(`HotspotObstacleKind '${kind}' not allowed in slot '${slotId}'`);
     }
     this.hotspotSelections.set(slotId, kind);
+    if (this.trackGraph) {
+      this.soundEngine?.playHotspotPop();
+    }
     await this.resetStage(false);
+    if (kind !== 'none') {
+      this.activeHotspotPop = { slotId, elapsedS: 0, durationS: 0.32 };
+      this.applyHotspotPopScale(0.15);
+    } else {
+      this.activeHotspotPop = null;
+    }
   }
 
   public async cycleHotspot(slotId: string): Promise<HotspotObstacleKind> {
@@ -408,14 +434,17 @@ export class StageManager {
     this.exhaustAccumS = 0;
     this.grindSparkAccumS = 0;
     this.lastSteamChuffQuarter = 0;
+    this.activeHotspotPop = null;
 
     this.stats = {
       score: 0,
+      chaosStars: 0,
       collapsedBridges: 0,
       fracturedPiers: 0,
       fracturedBuildings: 0,
       explosions: 0,
       cargoBursts: 0,
+      derailedCars: 0,
     };
     this.recentEvents.length = 0;
 
@@ -620,6 +649,22 @@ export class StageManager {
       prop.visual.root.visible = true;
       prop.visual.root.position.set(p.x, p.y, p.z);
       prop.visual.root.quaternion.set(r.x, r.y, r.z, r.w);
+    }
+
+    if (this.activeHotspotPop) {
+      this.activeHotspotPop.elapsedS += Math.max(0, Math.min(0.1, dtSeconds));
+      const t = Math.min(1, this.activeHotspotPop.elapsedS / this.activeHotspotPop.durationS);
+      // Elastic overshoot curve: 0.15 -> 1.18 -> 1.0
+      const scale =
+        t >= 1
+          ? 1
+          : t < 0.65
+            ? THREE.MathUtils.lerp(0.15, 1.18, t / 0.65)
+            : THREE.MathUtils.lerp(1.18, 1.0, (t - 0.65) / 0.35);
+      this.applyHotspotPopScale(scale);
+      if (t >= 1) {
+        this.activeHotspotPop = null;
+      }
     }
 
     this.stepAmbientAndImpactVfx(dtSeconds);
@@ -846,7 +891,7 @@ export class StageManager {
     switch (ev.kind) {
       case 'bridge_collapsed':
         this.stats.collapsedBridges += 1;
-        this.stats.score += 500;
+        this.addChaosScore(500);
         this.vfxManager?.emitDustPlume(ev.position, 5.5, 22);
         this.vfxManager?.emitSparks(ev.position, [0, 5, 0], 18, 1.15);
         this.soundEngine?.playCollapse(0.95, mode);
@@ -855,7 +900,7 @@ export class StageManager {
         break;
       case 'pier_fractured':
         this.stats.fracturedPiers += 1;
-        this.stats.score += 250;
+        this.addChaosScore(250);
         this.vfxManager?.emitDustPlume(ev.position, 3.8, 16);
         this.vfxManager?.emitSparks(ev.position, [0, 4, 0], 10, 0.9);
         this.soundEngine?.playCollapse(0.68, mode);
@@ -864,7 +909,7 @@ export class StageManager {
         break;
       case 'building_fractured': {
         this.stats.fracturedBuildings += 1;
-        this.stats.score += 400;
+        this.addChaosScore(400);
         this.vfxManager?.emitDustPlume(ev.position, 6.2, 24);
         const building = this.buildingSystem?.buildings.find(
           (b) => b.config.id === ev.buildingId,
@@ -887,7 +932,7 @@ export class StageManager {
       }
       case 'explosion':
         this.stats.explosions += 1;
-        this.stats.score += 300;
+        this.addChaosScore(300);
         this.vfxManager?.emitExplosion(ev.position, ev.blastRadiusM, isCartoon);
         this.soundEngine?.playExplosion(1.0, mode);
         this.cameraDirector?.addTrauma(0.9);
@@ -898,7 +943,7 @@ export class StageManager {
         break;
       case 'cargo_burst':
         this.stats.cargoBursts += 1;
-        this.stats.score += 150 * ev.spawnedCount;
+        this.addChaosScore(150 * ev.spawnedCount);
         if (isCartoon) {
           this.vfxManager?.emitPopStars(ev.position, 12);
         } else {
@@ -918,6 +963,8 @@ export class StageManager {
     const isCartoon = mode === 'cartoon_chaos';
 
     if (ev.kind === 'car_derailed') {
+      this.stats.derailedCars += 1;
+      this.addChaosScore(180);
       const intensity = THREE.MathUtils.clamp(Math.abs(ev.speedMps) / 26, 0.45, 1.4);
       this.vfxManager?.emitSparks(ev.position, [0, 5, 0], 18, intensity);
       if (isCartoon) {
@@ -934,6 +981,7 @@ export class StageManager {
     }
 
     if (ev.kind === 'coupler_snapped') {
+      this.addChaosScore(120);
       this.vfxManager?.emitSparks(ev.position, [0, 6, 0], 20, 1.35);
       this.soundEngine?.playCouplerSnap(mode);
       this.cameraDirector?.addTrauma(0.24);
@@ -941,6 +989,9 @@ export class StageManager {
     }
 
     if (ev.kind === 'car_impact') {
+      if (ev.deltaV > 4.0) {
+        this.addChaosScore(Math.round(Math.min(120, ev.deltaV * 6)));
+      }
       const intensity = THREE.MathUtils.clamp(ev.deltaV / 18, 0.35, 1.35);
       this.vfxManager?.emitSparks(ev.position, [0, 4.5, 0], 14, intensity);
       if (isCartoon && ev.deltaV > 7.5) {
@@ -948,6 +999,17 @@ export class StageManager {
       }
       this.soundEngine?.playImpact(Math.min(1, intensity), mode);
       this.cameraDirector?.addTrauma(Math.min(0.6, intensity * 0.4));
+    }
+  }
+
+  private addChaosScore(points: number): void {
+    if (!Number.isFinite(points) || points <= 0) return;
+    this.stats.score += points;
+    const prevStars = this.stats.chaosStars;
+    const nextStars = computeChaosStars(this.stats.score);
+    if (nextStars > prevStars) {
+      this.stats.chaosStars = nextStars;
+      this.soundEngine?.playStarChime(nextStars);
     }
   }
 
@@ -1161,6 +1223,16 @@ export class StageManager {
 
     this.staticGroup.clear();
     this.dynamicGroup.clear();
+  }
+
+  private applyHotspotPopScale(scale: number): void {
+    if (!this.activeHotspotPop) return;
+    const prefix = `hotspot_${this.activeHotspotPop.slotId}_`;
+    for (const prop of this.dynamicProps) {
+      if (prop.visual && prop.id.startsWith(prefix)) {
+        prop.visual.root.scale.setScalar(scale);
+      }
+    }
   }
 
   private assertNotDisposed(): void {

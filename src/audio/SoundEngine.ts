@@ -15,7 +15,9 @@ export type SoundVoiceCategory =
   | 'cargo_burst'
   | 'airborne_launch'
   | 'splash'
-  | 'switch_clank';
+  | 'switch_clank'
+  | 'star_chime'
+  | 'hotspot_pop';
 
 export interface SoundUpdateState {
   launched: boolean;
@@ -51,6 +53,8 @@ export interface SoundEngineStats {
   airborneLaunchCount: number;
   splashCount: number;
   switchClankCount: number;
+  starChimeCount: number;
+  hotspotPopCount: number;
   droppedByPolyphonyCount: number;
   mutedSkippedCount: number;
   lastHornSignature: string | null;
@@ -79,6 +83,8 @@ const CATEGORY_COOLDOWN_MS: Readonly<Record<SoundVoiceCategory, number>> = {
   airborne_launch: 220,
   splash: 120,
   switch_clank: 60,
+  star_chime: 90,
+  hotspot_pop: 50,
 };
 
 function getAudioContextConstructor(): (new () => AudioContext) | null {
@@ -156,6 +162,8 @@ export class SoundEngine {
       airborneLaunchCount: 0,
       splashCount: 0,
       switchClankCount: 0,
+      starChimeCount: 0,
+      hotspotPopCount: 0,
       droppedByPolyphonyCount: 0,
       mutedSkippedCount: 0,
       lastHornSignature: null,
@@ -518,6 +526,60 @@ export class SoundEngine {
     }
     this.stats.switchClankCount += 1;
     this.synthSlideTone(480, 190, 0.09, 0.2, 'square');
+    return true;
+  }
+
+  /**
+   * Joyful ascending bell chime when a new Golden Crash Star (1..5) is earned.
+   */
+  public playStarChime(starLevel: number): boolean {
+    if (this.disposed) return false;
+    if (this.muted) {
+      this.stats.mutedSkippedCount += 1;
+      return false;
+    }
+    if (!this.tryAcquireVoice('star_chime', 380, 'cartoon_chaos')) {
+      return false;
+    }
+    this.stats.starChimeCount += 1;
+    const pentatonicHz = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    const idx = Math.max(0, Math.min(pentatonicHz.length - 1, Math.round(starLevel) - 1));
+    const rootHz = pentatonicHz[idx];
+    if (this.ctx && this.voiceMixGain) {
+      const now = this.ctx.currentTime;
+      const notes = [rootHz, rootHz * 1.25];
+      for (let i = 0; i < notes.length; i += 1) {
+        const t = now + i * 0.065;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(notes[i], t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.24, t + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+        osc.connect(gain);
+        gain.connect(this.voiceMixGain);
+        osc.start(t);
+        osc.stop(t + 0.36);
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Bright toy-pop SFX when placing or cycling a 3D hotspot obstacle.
+   */
+  public playHotspotPop(): boolean {
+    if (this.disposed) return false;
+    if (this.muted) {
+      this.stats.mutedSkippedCount += 1;
+      return false;
+    }
+    if (!this.tryAcquireVoice('hotspot_pop', 140, 'cartoon_chaos')) {
+      return false;
+    }
+    this.stats.hotspotPopCount += 1;
+    this.synthSlideTone(310, 680, 0.08, 0.18, 'sine');
     return true;
   }
 
