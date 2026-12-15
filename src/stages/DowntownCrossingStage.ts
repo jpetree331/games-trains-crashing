@@ -124,6 +124,7 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
         id: 'seg_b_skyscraper_spur',
         fromNodeId: 'n_b_city_sw',
         toNodeId: 'n_b_demo_end',
+        openEnds: 'end',
         controlPoints: buildStraightControlPoints([16, gY, -24], [60, gY, -24], 4),
       },
       {
@@ -131,6 +132,7 @@ function buildDowntownTrackGraph(): TrackGraphDefinition {
         fromNodeId: 'n_a_nw',
         toNodeId: 'n_a_north_join',
         bankAngleRad: 0.42,
+        openEnds: 'start',
         controlPoints: crossApproachPts,
       },
       {

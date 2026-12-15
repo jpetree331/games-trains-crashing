@@ -224,6 +224,51 @@ function createBufferStopGroup(
 }
 
 /**
+ * Computes static buffer-stop placements for dead-end track terminals,
+ * skipping ramp exits and any ends explicitly marked open via `TrackSegment.openEnds`.
+ */
+export function computeTrackBufferStops(graph: TrackSplineGraph): BufferStopPlacement[] {
+  const bufferStops: BufferStopPlacement[] = [];
+  for (const seg of graph.getAllSegments()) {
+    const openEnds = seg.spec.openEnds;
+    if (
+      !seg.spec.isRampExit &&
+      openEnds !== 'end' &&
+      openEnds !== 'both' &&
+      graph.getOutgoingSegmentsFromNode(seg.spec.toNodeId).length === 0
+    ) {
+      const endSample = graph.sampleSegment(seg.spec.id, seg.lengthM);
+      bufferStops.push({
+        segmentId: seg.spec.id,
+        end: 'end',
+        position: endSample.position.clone(),
+        quaternion: endSample.quaternion.clone(),
+        halfExtents: [1.3, 0.7, 0.55],
+      });
+    }
+
+    if (
+      openEnds !== 'start' &&
+      openEnds !== 'both' &&
+      graph.getIncomingSegmentsToNode(seg.spec.fromNodeId).length === 0
+    ) {
+      const startSample = graph.sampleSegment(seg.spec.id, 0);
+      const flippedQuat = startSample.quaternion
+        .clone()
+        .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
+      bufferStops.push({
+        segmentId: seg.spec.id,
+        end: 'start',
+        position: startSample.position.clone(),
+        quaternion: flippedQuat,
+        halfExtents: [1.3, 0.7, 0.55],
+      });
+    }
+  }
+  return bufferStops;
+}
+
+/**
  * Generates realistic 3D spline track geometry for a TrackSplineGraph:
  * - Metalness 1.0 gleaming steel I-rails at 1.435 m standard gauge
  * - Instanced timber sleepers & steel tie plates
@@ -465,42 +510,14 @@ export function buildTrackMeshes(
   }
 
   // 4. Buffer stops at dead-end track terminals
-  const bufferStops: BufferStopPlacement[] = [];
-  if (includeBufferStops) {
-    for (const seg of segments) {
-      if (!seg.spec.isRampExit && graph.getOutgoingSegmentsFromNode(seg.spec.toNodeId).length === 0) {
-        const endSample = graph.sampleSegment(seg.spec.id, seg.lengthM);
-        const stopGroup = createBufferStopGroup(bufferBeamMat, steelRailMat, geometries);
-        stopGroup.position.copy(endSample.position);
-        stopGroup.quaternion.copy(endSample.quaternion);
-        root.add(stopGroup);
-        bufferStops.push({
-          segmentId: seg.spec.id,
-          end: 'end',
-          position: endSample.position.clone(),
-          quaternion: endSample.quaternion.clone(),
-          halfExtents: [1.3, 0.7, 0.55],
-        });
-      }
-
-      if (graph.getIncomingSegmentsToNode(seg.spec.fromNodeId).length === 0) {
-        const startSample = graph.sampleSegment(seg.spec.id, 0);
-        const flippedQuat = startSample.quaternion
-          .clone()
-          .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
-        const stopGroup = createBufferStopGroup(bufferBeamMat, steelRailMat, geometries);
-        stopGroup.position.copy(startSample.position);
-        stopGroup.quaternion.copy(flippedQuat);
-        root.add(stopGroup);
-        bufferStops.push({
-          segmentId: seg.spec.id,
-          end: 'start',
-          position: startSample.position.clone(),
-          quaternion: flippedQuat,
-          halfExtents: [1.3, 0.7, 0.55],
-        });
-      }
-    }
+  const bufferStops: BufferStopPlacement[] = includeBufferStops
+    ? computeTrackBufferStops(graph)
+    : [];
+  for (const stop of bufferStops) {
+    const stopGroup = createBufferStopGroup(bufferBeamMat, steelRailMat, geometries);
+    stopGroup.position.copy(stop.position);
+    stopGroup.quaternion.copy(stop.quaternion);
+    root.add(stopGroup);
   }
 
   // Optional non-blocking lossless WebP PBR texture enrichment in browser

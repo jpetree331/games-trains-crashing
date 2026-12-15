@@ -170,6 +170,7 @@ function buildDominoViaductTrackGraph(): {
         fromNodeId: 'n_v_south_sw',
         toNodeId: 'n_v_domino_ram_tip',
         bankAngleRad: 0.465,
+        openEnds: 'end',
         controlPoints: dominoRamPts,
       },
       {

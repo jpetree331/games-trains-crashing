@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_ACTIVE_DYNAMIC_BODIES, PhysicsWorld } from '../src/physics/PhysicsWorld';
 import { ALL_STAGE_IDS, getStageBlueprint, StageManager } from '../src/stages/StageManager';
 import { verifyTrackGraphJunctions } from '../src/tracks/TrackCurveBuilders';
+import { computeTrackBufferStops } from '../src/tracks/TrackMeshBuilder';
 import { TrackSplineGraph } from '../src/tracks/TrackSplineGraph';
 import { ArticulatedTrain } from '../src/trains/ArticulatedTrain';
 import { ALL_TRAIN_CONSIST_IDS } from '../src/trains/TrainConsists';
@@ -50,6 +51,43 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
         if (p.mode === 'monolith_domino') {
           checkClearanceXZ(p.id, p.position[0], p.position[2], 3.2);
         }
+      }
+
+      // Verify computeTrackBufferStops respects openEnds across all 3 stages
+      const stops = computeTrackBufferStops(graph);
+      if (stageId === 'domino_viaduct') {
+        expect(stops.some((s) => s.segmentId === 'seg_domino_ram_spur' && s.end === 'end')).toBe(
+          false,
+        );
+      } else if (stageId === 'downtown_crossing') {
+        expect(stops.some((s) => s.segmentId === 'seg_b_skyscraper_spur' && s.end === 'end')).toBe(
+          false,
+        );
+        expect(stops.some((s) => s.segmentId === 'seg_a_nw_curve' && s.end === 'start')).toBe(
+          false,
+        );
+      } else if (stageId === 'canyon_bridge') {
+        expect(stops.some((s) => s.segmentId === 'seg_low_tunnel_lead' && s.end === 'start')).toBe(
+          false,
+        );
+        expect(stops.some((s) => s.segmentId === 'seg_low_pier_ram' && s.end === 'end')).toBe(
+          false,
+        );
+        expect(stops.some((s) => s.segmentId === 'seg_low_gorge_center' && s.end === 'end')).toBe(
+          false,
+        );
+        expect(stops.some((s) => s.segmentId === 'seg_up_cliff_ramp' && s.end === 'end')).toBe(
+          false,
+        );
+
+        // Verify 0.000 m continuity at n_low_entry and 134+ m lower track behind n_low_sw
+        const leadSeg = graph.getSegment('seg_low_tunnel_lead')!;
+        const entrySeg = graph.getSegment('seg_low_entry')!;
+        const southSeg = graph.getSegment('seg_low_south')!;
+        const leadEndPos = graph.sampleSegment('seg_low_tunnel_lead', leadSeg.lengthM).position;
+        const entryStartPos = graph.sampleSegment('seg_low_entry', 0).position;
+        expect(leadEndPos.distanceTo(entryStartPos)).toBeLessThan(0.0005);
+        expect(leadSeg.lengthM + entrySeg.lengthM + southSeg.lengthM).toBeGreaterThanOrEqual(134);
       }
     }
   });
@@ -581,7 +619,10 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
         if (y > peakGorgeY) peakGorgeY = y;
       }
       expect(gorgeRampTrain.leadCar.state).toBe('derailed');
-      expect(peakGorgeY).toBeGreaterThan(0.76 + 1.5);
+      expect(
+        peakGorgeY,
+        `gorgeRampTrain cars: ${gorgeRampTrain.cars.map((c) => `${c.index}:${c.derailReason}@${c.segmentId}:${c.s.toFixed(1)}`).join(', ')}`,
+      ).toBeGreaterThan(0.76 + 1.5);
       assertNoTrainNaN(gorgeRampTrain);
       gorgeRampTrain.dispose();
 
@@ -636,9 +677,147 @@ describe('Sprint 3: Destruction Systems & 3 Miniature City Stages', () => {
       assertNoTrainNaN(valleyRampTrain);
       valleyRampTrain.dispose();
 
+      // 4. Canyon Bridge slot_canyon_river_crossing oncoming_train (both pier-ram and gorge run)
+      await mgr.loadStage('canyon_bridge', { resetSelections: true, applyCameraPose: false });
+      await mgr.setHotspotKind('slot_canyon_river_crossing', 'oncoming_train');
+      mgr.setSwitchBranch('sw_canyon_lower_pier', 1);
+      mgr.launchPrimaryTrain(2);
+      pw.stepFixed(360);
+      expect(mgr.activeBridgeSystem!.fracturedPierCount).toBeGreaterThanOrEqual(1);
+      expect(mgr.activeBridgeSystem!.collapsedSpanCount).toBeGreaterThanOrEqual(2);
+      expect(
+        mgr.activePrimaryTrain!.cars.some((c) => c.derailReason === 'collapsed_structure'),
+      ).toBe(true);
+      assertNoTrainNaN(mgr.activePrimaryTrain!);
+
       mgr.dispose();
     } finally {
       pw.dispose();
+    }
+  });
+
+  it('guarantees exact Rapier body/collider parity between useVisualMeshes true & false and passes key gameplay checks with useVisualMeshes=true', async () => {
+    const countsHeadless: Record<string, { bodies: number; colliders: number; joints: number; dynamic: number }> = {};
+    const countsVisual: Record<string, { bodies: number; colliders: number; joints: number; dynamic: number }> = {};
+
+    const pwHeadless = await PhysicsWorld.create({ initialMode: 'heavy_iron', createTabletopFloor: true });
+    try {
+      const mgr = new StageManager(pwHeadless, { useVisualMeshes: false });
+      for (const stageId of ALL_STAGE_IDS) {
+        await mgr.loadStage(stageId, { resetSelections: true, applyCameraPose: false });
+        countsHeadless[stageId] = {
+          bodies: pwHeadless.totalRigidBodyCount,
+          colliders: pwHeadless.totalColliderCount,
+          joints: pwHeadless.totalImpulseJointCount,
+          dynamic: pwHeadless.activeDynamicBodyCount,
+        };
+      }
+      mgr.dispose();
+    } finally {
+      pwHeadless.dispose();
+    }
+
+    const pwVisual = await PhysicsWorld.create({ initialMode: 'heavy_iron', createTabletopFloor: true });
+    try {
+      const mgr = new StageManager(pwVisual, { useVisualMeshes: true });
+      for (const stageId of ALL_STAGE_IDS) {
+        await mgr.loadStage(stageId, { resetSelections: true, applyCameraPose: false });
+        countsVisual[stageId] = {
+          bodies: pwVisual.totalRigidBodyCount,
+          colliders: pwVisual.totalColliderCount,
+          joints: pwVisual.totalImpulseJointCount,
+          dynamic: pwVisual.activeDynamicBodyCount,
+        };
+        expect(countsVisual[stageId]).toEqual(countsHeadless[stageId]);
+      }
+
+      // End-to-end checks with useVisualMeshes: true matching src/main.ts
+      // 1. domino_viaduct sw_domino_cascade = 1 smashes open spur end -> topples >= 4 piers & detonates depot
+      await mgr.loadStage('domino_viaduct', { resetSelections: true, applyCameraPose: false });
+      await mgr.setHotspotKind('slot_domino_lead_pier', 'none');
+      mgr.setSwitchBranch('sw_domino_cascade', 1);
+      const dominoRam = new ArticulatedTrain(pwVisual, mgr.activeTrackGraph!, {
+        consistId: 'heavy_freight',
+        startSegmentId: 'seg_valley_south_e',
+        startS: 44,
+        throttle: 2,
+        direction: 1,
+        launched: true,
+      });
+      mgr.activeBridgeSystem!.registerTrain(dominoRam);
+      mgr.activeExplosionSystem!.registerTrain(dominoRam);
+      pwVisual.stepFixed(680);
+      expect(mgr.activeBridgeSystem!.fracturedPierCount).toBeGreaterThanOrEqual(4);
+      expect(mgr.activeExplosionSystem!.detonatedCount).toBeGreaterThanOrEqual(1);
+      assertNoTrainNaN(dominoRam);
+      dominoRam.dispose();
+
+      // 2. downtown_crossing sw_downtown_city = 1 Heavy Iron skyscraper fracture past open spur end
+      await mgr.loadStage('downtown_crossing', { resetSelections: true, applyCameraPose: false });
+      mgr.setSwitchBranch('sw_downtown_city', 1);
+      mgr.launchPrimaryTrain(3);
+      pwVisual.stepFixed(600);
+      expect(mgr.activeBuildingSystem!.totalFracturedBuildingCount).toBeGreaterThanOrEqual(1);
+      expect(mgr.activeBuildingSystem!.totalFracturedChunkCount).toBeGreaterThanOrEqual(8);
+      assertNoTrainNaN(mgr.activePrimaryTrain!);
+
+      // 3. canyon_bridge slot_canyon_river_crossing oncoming_train (gorge run sw_canyon_lower_pier=0 & pier-ram sw_canyon_lower_pier=1)
+      await mgr.loadStage('canyon_bridge', { resetSelections: true, applyCameraPose: false });
+      await mgr.setHotspotKind('slot_canyon_river_crossing', 'oncoming_train');
+      mgr.setSwitchBranch('sw_canyon_lower_pier', 0);
+      mgr.launchPrimaryTrain(2);
+      pwVisual.stepFixed(360);
+      expect(mgr.activeBridgeSystem!.collapsedSpanCount).toBe(0);
+      expect(mgr.activeBridgeSystem!.fracturedPierCount).toBe(0);
+      assertNoTrainNaN(mgr.activePrimaryTrain!);
+
+      await mgr.loadStage('canyon_bridge', { resetSelections: true, applyCameraPose: false });
+      await mgr.setHotspotKind('slot_canyon_river_crossing', 'oncoming_train');
+      mgr.setSwitchBranch('sw_canyon_lower_pier', 1);
+      mgr.launchPrimaryTrain(2);
+      pwVisual.stepFixed(360);
+      expect(mgr.activeBridgeSystem!.fracturedPierCount).toBeGreaterThanOrEqual(1);
+      expect(mgr.activeBridgeSystem!.collapsedSpanCount).toBeGreaterThanOrEqual(2);
+      expect(
+        mgr.activePrimaryTrain!.cars.some((c) => c.derailReason === 'collapsed_structure'),
+      ).toBe(true);
+      assertNoTrainNaN(mgr.activePrimaryTrain!);
+
+      // 4. canyon_bridge lower launch_ramp climbs > 1.5 m above rail with useVisualMeshes=true
+      await mgr.loadStage('canyon_bridge', { resetSelections: true, applyCameraPose: false });
+      await mgr.setHotspotKind('slot_canyon_river_crossing', 'launch_ramp');
+      const visualGorgeRamp = new ArticulatedTrain(pwVisual, mgr.activeTrackGraph!, {
+        consistId: 'heavy_freight',
+        startSegmentId: 'seg_low_entry',
+        startS: 10,
+        throttle: 3,
+        direction: 1,
+        launched: true,
+      });
+      let peakVisualGorgeY = 0;
+      for (let tick = 0; tick < 360; tick += 1) {
+        pwVisual.stepFixed(1);
+        const y = visualGorgeRamp.leadCar.body.translation().y;
+        if (y > peakVisualGorgeY) peakVisualGorgeY = y;
+      }
+      expect(visualGorgeRamp.leadCar.state).toBe('derailed');
+      expect(peakVisualGorgeY).toBeGreaterThan(0.76 + 1.5);
+      assertNoTrainNaN(visualGorgeRamp);
+      visualGorgeRamp.dispose();
+
+      // 5. canyon_bridge slot_canyon_bridge_deck oncoming_train head-on collision
+      await mgr.loadStage('canyon_bridge', { resetSelections: true, applyCameraPose: false });
+      await mgr.setHotspotKind('slot_canyon_bridge_deck', 'oncoming_train');
+      mgr.launchPrimaryTrain(2);
+      pwVisual.stepFixed(360);
+      expect(
+        mgr.activePrimaryTrain!.cars.some((c) => c.derailReason === 'collision_impulse'),
+      ).toBe(true);
+      assertNoTrainNaN(mgr.activePrimaryTrain!);
+
+      mgr.dispose();
+    } finally {
+      pwVisual.dispose();
     }
   });
 });

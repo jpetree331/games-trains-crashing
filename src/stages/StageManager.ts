@@ -18,7 +18,11 @@ import {
 import { ExplosionAndCargoSystem } from '../destruction/ExplosionAndCargoSystem';
 import { MAX_ACTIVE_DYNAMIC_BODIES, PhysicsWorld, RAPIER } from '../physics/PhysicsWorld';
 import type { DioramaCamera } from '../renderer/DioramaCamera';
-import { buildTrackMeshes, type TrackMeshBundle } from '../tracks/TrackMeshBuilder';
+import {
+  buildTrackMeshes,
+  computeTrackBufferStops,
+  type TrackMeshBundle,
+} from '../tracks/TrackMeshBuilder';
 import { TrackSplineGraph } from '../tracks/TrackSplineGraph';
 import { ArticulatedTrain } from '../trains/ArticulatedTrain';
 import { createCanyonBridgeStageBlueprint } from './CanyonBridgeStage';
@@ -388,30 +392,31 @@ export class StageManager {
     }
     this.trackGraph = graph;
 
-    // 2. Build TrackMeshBundle & static buffer stop colliders
+    // 2. Build TrackMeshBundle & static buffer stop colliders (unconditional for headless/live parity)
+    const bufferStops = computeTrackBufferStops(graph);
     if (this.useVisualMeshes) {
       const bundle = buildTrackMeshes(graph, {
         textureBaseUrl: this.textureBaseUrl,
       });
       this.trackBundle = bundle;
       this.root.add(bundle.root);
+    }
 
-      for (const stop of bundle.bufferStops) {
-        const [hx, hy, hz] = stop.halfExtents;
-        const bodyDesc = RAPIER.RigidBodyDesc.fixed()
-          .setTranslation(stop.position.x, stop.position.y + hy, stop.position.z)
-          .setRotation({
-            x: stop.quaternion.x,
-            y: stop.quaternion.y,
-            z: stop.quaternion.z,
-            w: stop.quaternion.w,
-          });
-        this.physicsWorld.createTrackedBody(
-          bodyDesc,
-          [RAPIER.ColliderDesc.cuboid(hx, hy, hz)],
-          'static',
-        );
-      }
+    for (const stop of bufferStops) {
+      const [hx, hy, hz] = stop.halfExtents;
+      const bodyDesc = RAPIER.RigidBodyDesc.fixed()
+        .setTranslation(stop.position.x, stop.position.y + hy, stop.position.z)
+        .setRotation({
+          x: stop.quaternion.x,
+          y: stop.quaternion.y,
+          z: stop.quaternion.z,
+          w: stop.quaternion.w,
+        });
+      this.physicsWorld.createTrackedBody(
+        bodyDesc,
+        [RAPIER.ColliderDesc.cuboid(hx, hy, hz)],
+        'static',
+      );
     }
 
     // 3. Build stage scenery & static terrain colliders

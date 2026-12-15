@@ -82,3 +82,37 @@
   - Result: **PASS** — `0` TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-DqaKYN6A.js` (`5,169.09 kB` / `1,882.71 kB` gzip) across `45` modules in `347ms`.
 - **`python tools/art/gltf_gates.py`:**
   - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).
+
+---
+
+## Fix round 2 — 2026-12-15
+
+### What was fixed
+1. **Unconditional Rapier buffer-stop parity (`src/core/types.ts`, `src/tracks/TrackMeshBuilder.ts`, `src/stages/StageManager.ts`):**
+   - Added optional `openEnds?: 'start' | 'end' | 'both'` to `TrackSegment` (`src/core/types.ts`).
+   - Extracted pure helper `export function computeTrackBufferStops(graph: TrackSplineGraph): BufferStopPlacement[]` in `src/tracks/TrackMeshBuilder.ts`, skipping `'end'` buffer stops when `isRampExit` or `openEnds === 'end' | 'both'` and skipping `'start'` buffer stops when `openEnds === 'start' | 'both'`, and reused it inside `buildTrackMeshes()`.
+   - Updated `StageManager.resetStage()` (`src/stages/StageManager.ts`) to compute `computeTrackBufferStops(graph)` and spawn the static Rapier `bufferStop` colliders **unconditionally** outside `if (this.useVisualMeshes)`, guaranteeing 100% Rapier rigid-body, collider, and impulse-joint count parity between headless (`useVisualMeshes: false`) and live browser (`useVisualMeshes: true`) modes.
+2. **Open demolition/spawn track ends (`src/stages/DominoViaductStage.ts`, `src/stages/DowntownCrossingStage.ts`, `src/stages/CanyonBridgeStage.ts`):**
+   - `DominoViaductStage.ts`: marked `seg_domino_ram_spur` with `openEnds: 'end'` so buffer stops no longer block trains ramming `domino_pier_0`.
+   - `DowntownCrossingStage.ts`: marked `seg_b_skyscraper_spur` with `openEnds: 'end'` (unblocking `sky_glass_hero` demolition) and `seg_a_nw_curve` with `openEnds: 'start'`.
+   - `CanyonBridgeStage.ts`:
+     - Added south tunnel lead-in node `n_low_tunnel_portal` (`[-88, lowY, 74]`) and `64 m` straight segment `seg_low_tunnel_lead` (`n_low_tunnel_portal -> n_low_entry`, `openEnds: 'start'`) before `seg_low_entry` (with `0.000 m` junction continuity at `n_low_entry` and `>= 134 m` lower track behind `n_low_sw`), and carved a matching tunnel bore (`z in [66, 78], y < 6.5 m`) beneath a West Mesa overhang roof collider (`[-72.25, 10.35, 72]`, `halfExtents: [35.75, 3.85, 6]`) so trains traversing `seg_low_tunnel_lead` do not collide with the solid West Mesa collider (`z in [-78, +66]`).
+     - Marked `seg_low_pier_ram` and `seg_low_gorge_center` with `openEnds: 'end'`.
+     - Added `oncomingSpawnOverride: { segmentId: 'seg_low_south', s: 6, direction: 1 }` on `slot_canyon_river_crossing` while keeping `slot_canyon_bridge_deck` `oncoming_train` colliding head-on on the upper bridge.
+3. **Expanded parity & live-mode verification (`tests/destruction-and-stages.test.ts`):**
+   - Added `computeTrackBufferStops` `openEnds` assertions across all 3 stages, `< 0.0005 m` junction continuity check at `n_low_entry`, and `>= 134 m` lower track length check behind `n_low_sw`.
+   - Added `slot_canyon_river_crossing` `oncoming_train` verification, exact Rapier body/collider/joint parity assertions across all 3 stages between `useVisualMeshes: true` and `useVisualMeshes: false`, and end-to-end checks with `useVisualMeshes: true` (`domino_viaduct` `sw_domino_cascade = 1`, `downtown_crossing` `sw_downtown_city = 1` Heavy Iron skyscraper fracture, `canyon_bridge` `slot_canyon_river_crossing` `oncoming_train` on both `sw_canyon_lower_pier = 0` and `1`, lower `launch_ramp`, and `slot_canyon_bridge_deck` `oncoming_train`).
+
+### Verification (Post-Fix Round 2)
+- **`npm test` (`vitest run`):**
+  - Result: **PASS** — `6 passed (6)` test files, `43 passed (43)` tests in `14.83s`:
+    - `tests/track-graph.test.ts`: `4 passed`
+    - `tests/asset-catalog.test.ts`: `4 passed`
+    - `tests/config-invariants.test.ts`: `6 passed`
+    - `tests/physics-world.test.ts`: `7 passed`
+    - `tests/train-derailment.test.ts`: `11 passed`
+    - `tests/destruction-and-stages.test.ts`: `11 passed`
+- **`npm run build` (`tsc --noEmit && vite build`):**
+  - Result: **PASS** — `0` TypeScript errors; Vite `8.4.2` built `dist/index.html` (`1.29 kB`) and `dist/assets/index-B4uWlVAC.js` (`5,169.55 kB` / `1,882.85 kB` gzip) across `45` modules in `452ms`.
+- **`python tools/art/gltf_gates.py`:**
+  - Result: **PASS** — `29/29` runtime glTF assets passed all mechanical gates (`0` errors).

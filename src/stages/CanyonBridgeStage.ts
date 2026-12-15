@@ -112,6 +112,7 @@ function buildCanyonTrackGraph(): {
       { id: 'n_up_se', position: [eastEnd[0], upY, eastEnd[2]] },
       { id: 'n_up_sw', position: [-62.5, upY, eastEnd[2]] },
       { id: 'n_up_cliff_ramp_tip', position: [...cliffRampEnd] },
+      { id: 'n_low_tunnel_portal', position: [-88, lowY, 74] },
       { id: 'n_low_entry', position: [-24, lowY, 74] },
       { id: 'n_low_s', position: [lowerEntryEnd[0], lowY, lowerEntryEnd[2]] },
       { id: 'n_low_sw', position: [lowerEntryEnd[0], lowY, 14] },
@@ -185,6 +186,13 @@ function buildCanyonTrackGraph(): {
         controlPoints: cliffRampPts,
       },
       {
+        id: 'seg_low_tunnel_lead',
+        fromNodeId: 'n_low_tunnel_portal',
+        toNodeId: 'n_low_entry',
+        openEnds: 'start',
+        controlPoints: buildStraightControlPoints([-88, lowY, 74], [-24, lowY, 74], 4),
+      },
+      {
         id: 'seg_low_entry',
         fromNodeId: 'n_low_entry',
         toNodeId: 'n_low_s',
@@ -205,6 +213,7 @@ function buildCanyonTrackGraph(): {
         id: 'seg_low_gorge_center',
         fromNodeId: 'n_low_sw',
         toNodeId: 'n_low_n',
+        openEnds: 'end',
         controlPoints: buildStraightControlPoints(
           [lowerEntryEnd[0], lowY, 14],
           [lowerEntryEnd[0], lowY, -72],
@@ -215,6 +224,7 @@ function buildCanyonTrackGraph(): {
         id: 'seg_low_pier_ram',
         fromNodeId: 'n_low_sw',
         toNodeId: 'n_low_pier_ram_tip',
+        openEnds: 'end',
         controlPoints: lowerPierRamPts,
       },
     ],
@@ -385,8 +395,9 @@ function buildCanyonScenery(textureBaseUrl?: string) {
   }
 
   const colliders: StageSceneryCollider[] = [
-    // West & East mesas
-    { halfExtents: [35.75, 7.1, 78], position: [-72.25, 7.1, 0] },
+    // West & East mesas (West mesa leaves open south tunnel bore z in [66, 78], y < 6.5 m for seg_low_tunnel_lead)
+    { halfExtents: [35.75, 7.1, 72], position: [-72.25, 7.1, -6] },
+    { halfExtents: [35.75, 3.85, 6], position: [-72.25, 10.35, 72] },
     { halfExtents: [35.75, 7.1, 78], position: [72.25, 7.1, 0] },
     // South mesa viaduct deck & flanking piers (44 m apart, x = 0 & lower entry curve clear)
     { halfExtents: [36.5, 0.68, 2.3], position: [0, 13.55, 49] },
@@ -522,6 +533,11 @@ export function createCanyonBridgeStageBlueprint(): StageBlueprint {
         position: [lowerTrackX, CANYON_LOWER_RAIL_Y - 0.15, -14],
         rotationYRad: 0,
         trackSegmentId: 'seg_low_gorge_center',
+        oncomingSpawnOverride: {
+          segmentId: 'seg_low_south',
+          s: 6,
+          direction: 1,
+        },
         allowedKinds: ['none', 'oncoming_train', 'fuel_barrels', 'bowling_pins', 'launch_ramp'],
         defaultKind: 'none',
       },

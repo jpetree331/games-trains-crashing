@@ -84,6 +84,7 @@ export interface TrackSegment {
   bankAngleRad?: number;
   supportingStructureId?: string;
   isRampExit?: boolean;
+  openEnds?: 'start' | 'end' | 'both';
 }
 
 export interface TrackSwitch {
